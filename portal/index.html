@@ -1414,6 +1414,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     var est = s.estado === "nueva" ? h("span", { class: "pill e-late" }, "Nueva") : s.estado === "convertida" ? h("span", { class: "pill e-ok" }, "En la lista") : h("span", { class: "pill e-idle" }, "Descartada");
     var acc = admin && s.estado === "nueva" ? h("div", { class: "acciones" },
       h("button", { class: "btn-glass ok", type: "button", onclick: function (e) { e.currentTarget.disabled = true; aceptarSolicitud(s); } }, "Crear imagen"),
+      h("button", { class: "btn-glass", type: "button", onclick: function () { formEditarSolicitud(s); } }, "Editar"),
       h("button", { class: "btn-glass peligro", type: "button", onclick: function () { upd("solicitudes", s.id, { estado: "descartada" }); } }, "Descartar")) : est;
     return h("div", { class: "fila" },
       fechaNum(s.fecha, s.estado !== "nueva"),
@@ -2101,6 +2102,44 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     return crear("imagenes", d)
       .then(function () { return upd("solicitudes", s.id, { estado: "convertida" }); })
       .then(function () { aviso("Solicitud agregada como imagen pendiente."); });
+  }
+
+  /* Raúl corrige una solicitud del cliente (negocio equivocado, título, detalles) antes de crear la imagen. */
+  function formEditarSolicitud(s) {
+    abrirHoja(function () {
+      var ng = selectNegocio("fe-negocio", s.negocioId);
+      var t = h("input", { id: "fe-titulo", type: "text", maxlength: "120", required: true, value: s.titulo || "" });
+      var d = h("textarea", { id: "fe-detalle", maxlength: "600" });
+      d.value = s.detalle || "";
+      var fe = h("input", { id: "fe-fecha", type: "date", value: s.fecha || "" });
+      var fo = h("select", { id: "fe-formato" }, FORMATOS.map(function (f) { return h("option", { value: f }, f); }));
+      fo.value = s.formato || FORMATOS[0];
+      var cd = S.v5 ? camposDetalles(s.detalles, s.fechaBorrador, true) : null;
+      var btn = h("button", { class: "btn", type: "submit" }, "Guardar cambios");
+      var crearTambien = h("button", { class: "btn-glass ok", type: "button" }, "Guardar y crear imagen");
+      function datos() {
+        var x = { negocioId: ng.value, titulo: t.value.trim(), detalle: d.value.trim(), fecha: fe.value || "", formato: fo.value };
+        if (cd) { var r = cd.leer(); x.detalles = r.detalles; x.fechaBorrador = r.fechaBorrador; }
+        return x;
+      }
+      function guardar(yCrear) {
+        if (!t.value.trim()) return;
+        btn.disabled = true; crearTambien.disabled = true;
+        var x = datos();
+        upd("solicitudes", s.id, x)
+          .then(function () {
+            if (!yCrear) { cerrarHoja(); aviso("Solicitud corregida."); return; }
+            return aceptarSolicitud(Object.assign({}, s, x)).then(cerrarHoja);
+          })
+          .catch(function () { btn.disabled = false; crearTambien.disabled = false; });
+      }
+      crearTambien.addEventListener("click", function () { guardar(true); });
+      var form = h("form", { class: "form", onsubmit: function (e) { e.preventDefault(); guardar(false); } },
+        campo("Negocio", ng, true), campo("¿Qué imagen necesita?", t, true), campo("Detalles", d, true),
+        campo("¿Cuándo se publica?", fe), campo("Formato", fo), cd ? cd.nodo : null,
+        h("div", { class: "acciones full" }, btn, crearTambien));
+      return h("div", { class: "seccion" }, cabHoja("Editar solicitud", h("p", { class: "kicker" }, "Lo que pidió el cliente; corrígelo antes de crear la imagen")), form);
+    }, true);
   }
 
   function formSolicitud(n) {
