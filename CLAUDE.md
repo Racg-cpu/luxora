@@ -3,7 +3,7 @@
 Sitio de Luxora, agencia de marketing digital de Raúl en Guasave, Sinaloa. Raúl no programa: explícale en español, claro y corto, y haz el trabajo tú.
 
 ## Qué hay aquí
-- `index.html` — landing pública (marketing). HTML/CSS en un solo archivo, sin JavaScript de datos. Los logos van incrustados como `data:` PNG.
+- `index.html` — landing pública (marketing), un solo archivo. Los logos van incrustados como `data:` PNG; las fotos del feed y la imagen para compartir están en `img/` (`feed-1..9.webp`, `og.jpg`). Contacto **solo por DM de Instagram** (`https://ig.me/m/luxoramarketingmx`): nunca pongas teléfono ni WhatsApp. Funciones (JS al final del archivo): menú del celular, aparición al hacer scroll, barra fija en celular, demo interactiva del portal, paquetes (sin precios) con cuestionario «¿Cuál te conviene?», feed propio, próximas fechas para vender (se calculan con la fecha de hoy), preguntas frecuentes y formulario «Diagnóstico gratis». El formulario hace POST con la clave publicable a la tabla `prospectos` (`app_planner/luxora/supabase/19-prospectos-web.sql`: el visitante solo puede insertar, no leer); si falla, copia el mensaje y abre el DM. El admin ve y marca los prospectos en el portal («Prospectos de la página», `seccionProspectos`).
 - `portal/index.html` — portal de clientes y panel de administrador, todo en un solo archivo (HTML + CSS + JS, sin build).
 - `vendor/supabase.js` y `vendor/591.supabase.js` — `@supabase/supabase-js` 2.45.4 (UMD) incluido localmente para no depender de un CDN. No lo edites; para actualizarlo, baja la versión nueva de npm (`npm pack @supabase/supabase-js@<versión>`) y copia `dist/umd/*`.
 - `.nojekyll` — GitHub Pages sirve los archivos tal cual.

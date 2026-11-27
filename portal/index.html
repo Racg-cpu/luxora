@@ -1264,7 +1264,47 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       nuevasSol.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }).forEach(function (s) { add(filas, filaSolicitud(s)); });
       add(root, h("section", { class: "seccion" }, h("h2", { class: "h2" }, "Solicitudes nuevas", h("span", { class: "n" }, String(nuevasSol.length))), filas));
     }
+    if (adminActivo() && S.vProspectos) add(root, seccionProspectos());
     return root;
+  }
+  /* ---------- Prospectos de la página principal (SQL 19) ---------- */
+  var E_PROS = { nuevo: ["Nuevo", "e-late"], contactado: ["Contactado", "e-info"], cliente: ["Ya es cliente", "e-ok"], descartado: ["Descartado", "e-idle"] };
+  function cargarProspectos() {
+    if (!sb || !S.isAdmin) return;
+    sb.from("prospectos").select("*").order("creado", { ascending: false }).limit(200).then(function (r) {
+      if (r.error) return;
+      S.prospectos = r.data || []; S.vProspectos = true; refrescar();
+    });
+  }
+  function estadoProspecto(p, estado) {
+    sb.from("prospectos").update({ estado: estado }).eq("id", p.id).then(function (r) { if (r.error) aviso(errMsg(r.error)); else { p.estado = estado; refrescar(); } });
+  }
+  function seccionProspectos() {
+    var ver = S.verProspectos || "abiertos";
+    var lista = (S.prospectos || []).filter(function (p) { return ver === "todos" || p.estado === "nuevo" || p.estado === "contactado"; });
+    var nuevos = (S.prospectos || []).filter(function (p) { return p.estado === "nuevo"; }).length;
+    var filas = h("div", { class: "filas" });
+    lista.forEach(function (p) {
+      var e = E_PROS[p.estado] || E_PROS.nuevo;
+      var sub = [p.negocio, p.giro, p.paquete ? "Le interesa: " + p.paquete : "", "Llegó el " + fTs(Date.parse(p.creado))].filter(Boolean).join(" · ");
+      add(filas, h("div", { class: "fila", style: "grid-template-columns:minmax(0,1fr) auto" },
+        h("div", { class: "fila-mid" },
+          h("span", { class: "fila-titulo" }, p.nombre, " ", h("span", { class: "pill " + e[1] }, e[0])),
+          h("span", { class: "fila-sub" }, sub),
+          p.necesidad ? h("span", { class: "fila-sub", style: "white-space:pre-wrap" }, "«" + p.necesidad + "»") : null,
+          h("span", { class: "fila-sub" }, "Contacto: ", h("b", null, p.contacto))),
+        h("div", { class: "acciones" },
+          h("button", { class: "btn-glass", type: "button", onclick: function () { copiar(p.contacto, "Contacto copiado."); } }, "Copiar contacto"),
+          p.estado === "nuevo" ? h("button", { class: "btn-glass", type: "button", onclick: function () { estadoProspecto(p, "contactado"); } }, "Ya le escribí") : null,
+          p.estado !== "cliente" ? h("button", { class: "btn-glass ok", type: "button", onclick: function () { estadoProspecto(p, "cliente"); } }, "Ya es cliente") : null,
+          p.estado !== "descartado" && p.estado !== "cliente" ? h("button", { class: "btn-glass peligro", type: "button", onclick: function () { estadoProspecto(p, "descartado"); } }, "Descartar") : null)));
+    });
+    return h("section", { class: "seccion" },
+      h("div", { class: "acciones", style: "justify-content:space-between" },
+        h("h2", { class: "h2" }, "Prospectos de la página", h("span", { class: "n" }, String(nuevos))),
+        h("button", { class: "btn-glass", type: "button", onclick: function () { S.verProspectos = ver === "todos" ? "abiertos" : "todos"; refrescar(); } }, ver === "todos" ? "Ver solo abiertos" : "Ver todos")),
+      h("p", { class: "nota" }, "Llegan del formulario «Diagnóstico gratis» de la página principal."),
+      lista.length ? filas : vacio("Sin prospectos abiertos", "Cuando alguien llene el diagnóstico gratis, aparece aquí."));
   }
   function tileNegocio(n) {
     var imgs = imgsDe(n.id);
@@ -2683,7 +2723,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     if (S.db && S.db.cerrar) S.db.cerrar();
     clearInterval(pollT); clearTimeout(listoT);
     S.db = null; S.assets = null; S.isOwner = false; S.isAdmin = false; S.escribe = null; S.verComo = null;
-    S.negocios = []; S.imagenes = []; S.comentarios = []; S.solicitudes = []; S.reportes = []; S.accesos = []; S.tareas = []; S.marcas = []; S.anuncios = []; S.v5 = false; S.v18 = false;
+    S.negocios = []; S.imagenes = []; S.comentarios = []; S.solicitudes = []; S.reportes = []; S.accesos = []; S.tareas = []; S.marcas = []; S.anuncios = []; S.v5 = false; S.v18 = false; S.prospectos = []; S.vProspectos = false;
     S.cargado = {}; S.listoTodo = false;
   }
   function cerrarSesion() {
@@ -2727,8 +2767,10 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         if (S.db !== db || r.error) return;
         S.v18 = true; refrescar();
       });
+      // Prospectos de la página principal (19-prospectos-web.sql): solo admin y solo si la tabla existe.
+      cargarProspectos();
       // Sin tiempo real: se vuelve a leer cada 20 s mientras la página está a la vista.
-      pollT = setInterval(function () { if (document.visibilityState === "visible" && S.db) S.db.recargarTodo(); }, 20000);
+      pollT = setInterval(function () { if (document.visibilityState === "visible" && S.db) { S.db.recargarTodo(); cargarProspectos(); } }, 20000);
       listoT = setTimeout(function () { S.listoTodo = true; refrescar(); }, 3500);
       S.listo = true; render();
     });
