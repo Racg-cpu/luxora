@@ -1212,6 +1212,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       stat(cuenta("aprobacion"), "por aprobar", "soon"),
       stat(cuenta("creacion") + cuenta("pendiente") + cuenta("cambios"), "en proceso", "info"),
       stat(todas.filter(porPublicar).length, "por publicar", "ok"),
+      todas.filter(faltaDescripcion).length ? stat(todas.filter(faltaDescripcion).length, "descripción por aprobar", "soon") : null,
       stat(cuenta("publicada"), "publicadas", "pub"),
       adminActivo() ? stat(nuevasSol.length, "solicitudes nuevas", nuevasSol.length ? "late" : "") : null));
     add(root, hero);
@@ -1293,6 +1294,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         stat(c("aprobacion"), "por aprobar", "soon"),
         stat(c("pendiente") + c("creacion") + c("cambios"), "en proceso", "info"),
         stat(imgs.filter(porPublicar).length, "por publicar", "ok"),
+        imgs.filter(faltaDescripcion).length ? stat(imgs.filter(faltaDescripcion).length, "descripción por aprobar", "soon") : null,
         stat(c("publicada"), "publicadas", "pub"),
         stat(S.reportes.filter(function (r) { return r.negocioId === n.id; }).length, "reportes", "")));
     add(root, hero);
@@ -2461,6 +2463,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         stat(c("aprobacion"), "esperando al cliente", "soon"),
         stat(c("pendiente") + c("creacion") + c("cambios"), "por crear", "info"),
         stat(imgs.filter(porPublicar).length, "por publicar", "ok"),
+        imgs.filter(faltaDescripcion).length ? stat(imgs.filter(faltaDescripcion).length, "descripción por aprobar", "soon") : null,
         stat(S.solicitudes.filter(function (s) { return s.estado === "nueva" && pasa(s); }).length, "solicitudes", "")));
     add(root, hero);
 
@@ -2573,7 +2576,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       var im = imgsDe(n.id), cc = function (e) { return im.filter(function (i) { return i.estado === e; }).length; };
       add(burb, h("a", { class: "burbuja glass", href: "#negocio-" + n.id, vars: { "--c": colorVar(n) } },
         h("span", { class: "h3", style: "display:flex;gap:8px;align-items:center" }, h("span", { class: "dot", vars: { "--c": colorVar(n) } }), n.nombre),
-        h("span", { class: "fila-sub" }, cc("aprobacion") + " por aprobar · " + (cc("pendiente") + cc("creacion") + cc("cambios")) + " por crear · " + im.filter(porPublicar).length + " por publicar"),
+        h("span", { class: "fila-sub" }, cc("aprobacion") + " por aprobar · " + (cc("pendiente") + cc("creacion") + cc("cambios")) + " por crear · " + im.filter(porPublicar).length + " por publicar" + (im.filter(faltaDescripcion).length ? " · " + im.filter(faltaDescripcion).length + " descripción por aprobar" : "")),
         etapasBar(im)));
     });
     add(burb, h("button", { class: "burbuja glass", type: "button", style: "align-items:center;justify-content:center;color:var(--muted);font-weight:700", onclick: function () { formNegocio(null); } }, "+ Agregar negocio"));
