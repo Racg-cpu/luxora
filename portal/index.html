@@ -322,6 +322,14 @@ button.fila:hover { background: var(--glass-hi); }
 .msg.mio { align-self: flex-end; background: rgba(226, 194, 122, 0.14); }
 .msg-cab { font-size: 12px; color: var(--muted); font-weight: 600; display: flex; gap: 8px; }
 .msg-txt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-adj { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; color: inherit; text-decoration: none; font-size: 13px; font-weight: 600; }
+.msg-adj .thumb.mini { width: 64px; height: 64px; border-radius: 12px; flex: none; }
+.msg-adj.adjuntando { padding: 8px 10px; border-radius: 16px; border: 1px dashed var(--rim); background: var(--glass-lo); }
+.msg-adj.adjuntando span { flex: 1; min-width: 0; }
+details.historial > summary { cursor: pointer; list-style: none; }
+details.historial > summary::-webkit-details-marker { display: none; }
+details.historial > summary::after { content: " ▾"; }
+details.historial[open] > summary::after { content: " ▴"; }
 .decision { padding: 12px 14px; border-radius: 18px; display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; justify-content: space-between; font-weight: 600; }
 .decision.ok { background: var(--ok-bg); color: var(--ok); }
 .decision.cambios { background: var(--soon-bg); color: var(--soon); }
@@ -529,7 +537,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     isOwner: false, isAdmin: false, guest: false, escribe: null,
     negocios: [], imagenes: [], comentarios: [], solicitudes: [], reportes: [], accesos: [], tareas: [], marcas: [], anuncios: [], marca: {}, v5: false,
     cargado: {}, sesion: null, authUid: null, authEmail: "", modoLogin: "entrar", errorCarga: "", verComo: null, filtro: {}, filtroMesa: "todos",
-    subiendo: {}, confirma: null, confirmaT: null, fallos: 0, bloqueo: 0, opcionElegida: {}
+    subiendo: {}, confirma: null, confirmaT: null, fallos: 0, bloqueo: 0, opcionElegida: {}, adjunto: {}, verAdjuntos: null, v18: false
   };
 
   /* ---------- Supabase: conexión ---------- */
@@ -577,8 +585,10 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       ["borradores", "borradores", function (v) { return v || []; }, function (v) { return v || []; }],
       ["elegida", "elegida"], ["creado", "creado", aIso, aMs],
       ["detalles", "detalles", obj, obj], ["fechaBorrador", "fecha_borrador", fDb, fApp],
-      ["caption", "caption", function (v) { return v || null; }, function (v) { return v || null; }]] },
-    comentarios: { tabla: "comentarios", campos: [["imagenId", "imagen_id"], ["autor", "autor"], ["tipo", "tipo"], ["texto", "texto"], ["opcion", "opcion"], ["ts", "creado", aIso, aMs]] },
+      ["caption", "caption", function (v) { return v || null; }, function (v) { return v || null; }],
+      ["historial", "historial", function (v) { return v || []; }, function (v) { return v || []; }]] },
+    comentarios: { tabla: "comentarios", campos: [["imagenId", "imagen_id"], ["autor", "autor"], ["tipo", "tipo"], ["texto", "texto"], ["opcion", "opcion"], ["ts", "creado", aIso, aMs],
+      ["adjunto", "adjunto", function (v) { return v || null; }, function (v) { return v || null; }]] },
     solicitudes: { tabla: "solicitudes", campos: [["negocioId", "negocio_id"], ["titulo", "titulo"], ["detalle", "detalle"], ["fecha", "fecha", fDb, fApp], ["formato", "formato"], ["estado", "estado"], ["ts", "creado", aIso, aMs],
       ["detalles", "detalles", obj, obj], ["fechaBorrador", "fecha_borrador", fDb, fApp]] },
     anuncios: { tabla: "anuncios", campos: [
@@ -1538,7 +1548,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
                 e.stopPropagation();
                 confirmar("b" + b.id, function () {
                   var resto = (i.borradores || []).filter(function (x) { return x.id !== b.id; });
-                  upd("imagenes", i.id, { borradores: resto, elegida: null }).then(function () { if (S.assets) S.assets.delete(b.id).catch(function () {}); });
+                  upd("imagenes", i.id, { borradores: resto, elegida: null }).then(function () { if (S.assets && !S.v18) S.assets.delete(b.id).catch(function () {}); });
                 });
               } }, S.confirma === "b" + b.id ? "¿Quitar?" : "Quitar") : null)));
         add(gal, op);
@@ -1546,6 +1556,28 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       add(root, h("div", { class: "seccion", style: "gap:8px" }, h("span", { class: "kicker" }, bs.length > 1 ? "Borradores · " + bs.length + " opciones" : "Borrador"), puedeElegir ? h("p", { class: "nota" }, "Toca la opción que más te guste y luego apruébala.") : null, gal));
     }
     if (!bs.length && !i.archivoId) add(root, h("div", { class: "final", style: "aspect-ratio:16/9" }, thumb(i)));
+
+    /* Versiones anteriores (historial, SQL 18) */
+    var hist = (i.historial || []).filter(function (b) { return b && b.id; });
+    if (hist.length) {
+      var porVer = {};
+      hist.forEach(function (b) { (porVer[b.version || 1] = porVer[b.version || 1] || []).push(b); });
+      var cajaHist = h("details", { class: "seccion historial", style: "gap:8px" },
+        h("summary", { class: "kicker" }, "Versiones anteriores · " + Object.keys(porVer).length));
+      Object.keys(porVer).map(Number).sort(function (a, b) { return b - a; }).forEach(function (v) {
+        var gv = h("div", { class: "galeria" });
+        porVer[v].forEach(function (b) {
+          var adj = adjuntoDe(b, "Versión " + v + (b.opcion ? " · opción " + b.opcion : ""));
+          add(gv, h("div", { class: "opcion" }, archivoThumb(b, n),
+            h("span", { class: "opcion-pie" }, adj.etiqueta,
+              h("span", { class: "acciones", style: "gap:14px" },
+                h("a", { class: "txt", href: blobUrl(b.id), target: "_blank", rel: "noopener" }, "Ver"),
+                S.v18 ? h("button", { class: "txt", type: "button", onclick: function () { elegirAdjunto(i, adj); } }, "Comentar") : null))));
+        });
+        add(cajaHist, h("span", { class: "nota" }, "Versión " + v + (porVer[v][0].fecha ? " · " + fTs(Date.parse(porVer[v][0].fecha)) : "")), gv);
+      });
+      add(root, cajaHist);
+    }
 
     /* Acciones del cliente */
     if (!admin && (i.estado === "aprobacion" || i.estado === "cambios")) add(root, bloqueCliente(i));
@@ -1580,7 +1612,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
           i.estado !== "cancelada" ? h("button", { class: "btn-glass peligro", type: "button", onclick: function () { setEstado(i, "cancelada"); } }, "Cancelar imagen") : null,
           h("button", { class: "btn-glass peligro" + (S.confirma === "del" + i.id ? " confirmar" : ""), type: "button", onclick: function () {
             confirmar("del" + i.id, function () {
-              var ids = (i.borradores || []).map(function (b) { return b.id; }).concat(i.archivoId ? [i.archivoId] : []);
+              var ids = (i.borradores || []).concat(i.historial || []).map(function (b) { return b.id; }).concat(i.archivoId ? [i.archivoId] : []);
               borrar("imagenes", i.id).then(function () { cerrarHoja(); if (S.assets) ids.forEach(function (x) { S.assets.delete(x).catch(function () {}); }); });
             });
           } }, S.confirma === "del" + i.id ? "¿Eliminar para siempre?" : "Eliminar")),
@@ -1853,7 +1885,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
             return pasos.then(function (nuevos) {
               var d = {};
               if (nuevos.length) {
-                viejos = (img.borradores || []).map(function (b) { return b.id; });
+                viejos = S.v18 ? [] : (img.borradores || []).map(function (b) { return b.id; });   /* con historial (SQL 18) los anteriores se guardan */
                 d.borradores = nuevos; d.elegida = null;
                 if (est.mover && (img.estado === "pendiente" || img.estado === "creacion")) { d.estado = "aprobacion"; d.estadoTs = Date.now(); }
               }
@@ -1909,6 +1941,19 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     add(box, [falta ? h("p", { class: "nota" }, "Primero toca la opción que prefieres.") : null, h("div", { class: "acciones" }, ok), campo("O pide cambios", cambios), h("div", { class: "acciones" }, pedir)]);
     return box;
   }
+  /* Adjuntar un borrador (actual o de versiones anteriores) a un comentario. SQL 18. */
+  function adjuntoDe(b, etiqueta) { return { id: b.id, tipo: b.tipo || "", nombre: b.nombre || "", etiqueta: etiqueta }; }
+  function opcionesAdjuntables(i) {
+    var r = (i.borradores || []).filter(function (b) { return /^image\//.test(b.tipo || ""); }).map(function (b, k) { return adjuntoDe(b, "Actual · opción " + (k + 1)); });
+    (i.historial || []).slice().sort(function (a, b) { return (b.version || 0) - (a.version || 0); }).forEach(function (b) {
+      if (b && b.id && /^image\//.test(b.tipo || "")) r.push(adjuntoDe(b, "Versión " + (b.version || 1) + (b.opcion ? " · opción " + b.opcion : "")));
+    });
+    return r;
+  }
+  function elegirAdjunto(i, a) {
+    S.adjunto[i.id] = a; S.verAdjuntos = null; refrescar();
+    setTimeout(function () { var el = document.getElementById("msg-" + i.id); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus(); } }, 60);
+  }
   function conversacion(i) {
     var cs = comentariosDe(i.id), admin = adminActivo();
     var box = h("div", { class: "seccion", style: "gap:10px" }, h("span", { class: "kicker" }, "Conversación"));
@@ -1917,7 +1962,9 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       cs.forEach(function (c) {
         var cli = esDeCliente(c), mio = admin ? !cli : cli;
         var cuerpo = c.tipo === "aprobado" ? "Aprobó la imagen" + (typeof c.opcion === "number" ? " (opción " + (c.opcion + 1) + ")" : "") + "." : c.tipo === "cambios" ? "Pidió cambios" + (typeof c.opcion === "number" ? " en la opción " + (c.opcion + 1) : "") + ": " + c.texto : c.tipo === "cambios_caption" ? "Pidió cambios en la descripción: " + c.texto : c.tipo === "aprobado_caption" ? "Aprobó la descripción." : c.texto;
-        add(hilo, h("div", { class: "msg" + (mio ? " mio" : "") }, h("div", { class: "msg-cab" }, h("span", null, mio ? "Tú" : (cli ? "Cliente" : "Luxora")), h("span", null, fTs(c.ts))), h("div", { class: "msg-txt" }, cuerpo)));
+        add(hilo, h("div", { class: "msg" + (mio ? " mio" : "") }, h("div", { class: "msg-cab" }, h("span", null, mio ? "Tú" : (cli ? "Cliente" : "Luxora")), h("span", null, fTs(c.ts))),
+          c.adjunto && c.adjunto.id ? h("a", { class: "msg-adj", href: blobUrl(c.adjunto.id), target: "_blank", rel: "noopener" }, archivoThumb(c.adjunto, negPorId(i.negocioId), "mini"), h("span", null, "Adjuntó: " + (c.adjunto.etiqueta || c.adjunto.nombre || "borrador"))) : null,
+          cuerpo ? h("div", { class: "msg-txt" }, cuerpo) : null));
       });
       add(box, hilo);
     }
@@ -1926,12 +1973,32 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       return box;
     }
     var inp = h("input", { id: "msg-" + i.id, type: "text", maxlength: "500", placeholder: admin ? "Escribe una nota para el cliente" : "Escribe un comentario" });
+    var adj = S.v18 ? S.adjunto[i.id] : null;
     var env = h("button", { class: "btn-glass", type: "button", onclick: function () {
-      var t = inp.value.trim(); if (!t) return;
+      var t = inp.value.trim(); if (!t && !adj) return;
       env.disabled = true;
-      comentar(i.id, "nota", t).then(function () { inp.value = ""; }).catch(function () {}).then(function () { env.disabled = false; });
+      comentar(i.id, "nota", t, adj ? { adjunto: adj } : null).then(function () { inp.value = ""; delete S.adjunto[i.id]; S.verAdjuntos = null; refrescar(); }).catch(function () {}).then(function () { env.disabled = false; });
     } }, "Enviar");
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); env.click(); } });
+    if (adj) {
+      inp.placeholder = "¿Qué quieres de este borrador? Ej. «más así, pero con otro color»";
+      add(box, h("div", { class: "msg-adj adjuntando" }, archivoThumb(adj, negPorId(i.negocioId), "mini"), h("span", null, "Vas a adjuntar: " + adj.etiqueta),
+        h("button", { class: "txt", type: "button", onclick: function () { delete S.adjunto[i.id]; refrescar(); } }, "Quitar")));
+    }
+    var todos = opcionesAdjuntables(i);
+    if (S.v18 && todos.length) {
+      var abierto = S.verAdjuntos === i.id;
+      add(box, h("button", { class: "txt", type: "button", style: "align-self:flex-start", "aria-expanded": abierto ? "true" : "false", onclick: function () { S.verAdjuntos = abierto ? null : i.id; refrescar(); } },
+        abierto ? "Cerrar borradores" : "Adjuntar un borrador (de esta o de versiones anteriores)"));
+      if (abierto) {
+        var gal = h("div", { class: "galeria" });
+        todos.forEach(function (a) {
+          add(gal, h("button", { class: "opcion", type: "button", "aria-pressed": adj && adj.id === a.id ? "true" : "false", onclick: function () { elegirAdjunto(i, a); } },
+            archivoThumb(a, negPorId(i.negocioId)), h("span", { class: "opcion-pie" }, a.etiqueta)));
+        });
+        add(box, gal);
+      }
+    }
     add(box, h("div", { class: "acciones", style: "flex-wrap:nowrap" }, inp, env));
     return box;
   }
@@ -2616,7 +2683,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     if (S.db && S.db.cerrar) S.db.cerrar();
     clearInterval(pollT); clearTimeout(listoT);
     S.db = null; S.assets = null; S.isOwner = false; S.isAdmin = false; S.escribe = null; S.verComo = null;
-    S.negocios = []; S.imagenes = []; S.comentarios = []; S.solicitudes = []; S.reportes = []; S.accesos = []; S.tareas = []; S.marcas = []; S.anuncios = []; S.v5 = false;
+    S.negocios = []; S.imagenes = []; S.comentarios = []; S.solicitudes = []; S.reportes = []; S.accesos = []; S.tareas = []; S.marcas = []; S.anuncios = []; S.v5 = false; S.v18 = false;
     S.cargado = {}; S.listoTodo = false;
   }
   function cerrarSesion() {
@@ -2654,6 +2721,11 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       sb.from("solicitudes").select("detalles,fecha_borrador").limit(1).then(function (r) {
         if (S.db !== db || r.error) return;
         S.v5 = true; refrescar();
+      });
+      // Historial de borradores y adjuntos en la conversación (18-historial-de-borradores.sql).
+      sb.from("comentarios").select("adjunto").limit(1).then(function (r) {
+        if (S.db !== db || r.error) return;
+        S.v18 = true; refrescar();
       });
       // Sin tiempo real: se vuelve a leer cada 20 s mientras la página está a la vista.
       pollT = setInterval(function () { if (document.visibilityState === "visible" && S.db) S.db.recargarTodo(); }, 20000);
