@@ -883,7 +883,9 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   var PROPIOS = { luxora: 1 };
   function esPropio(img) { return !!(img && PROPIOS[img.negocioId]); }
   /* Imagen aprobada cuya descripción aún no está aprobada: no está lista para publicar. */
-  function faltaDescripcion(img) { if (!img || img.estado !== "aceptada") return false; var f = captionFirmada(img); return !(f && f.aprobada); }
+  /* Las historias no llevan descripción de Instagram. */
+  function esHistoria(img) { return /^historia/i.test((img && img.formato) || "") || /^historia/i.test(((img && img.detalles) || {}).tipo || ""); }
+  function faltaDescripcion(img) { if (!img || img.estado !== "aceptada" || esHistoria(img)) return false; var f = captionFirmada(img); return !(f && f.aprobada); }
   function porPublicar(img) { if (img.estado !== "aceptada" || faltaDescripcion(img)) return false; var d = dias(img.fecha); return d === null || d >= -3; }
   function portada(img) {
     if (img.archivoId && /^image\//.test(img.archivoTipo || "")) return img.archivoId;
@@ -1600,7 +1602,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   function captionsPendientes(negs) {
     return S.imagenes.filter(function (i) {
       var f = captionFirmada(i);
-      return f && !f.aprobada && i.estado !== "cancelada" && (!negs || negs.some(function (n) { return n.id === i.negocioId; }));
+      return f && !f.aprobada && !esHistoria(i) && i.estado !== "cancelada" && (!negs || negs.some(function (n) { return n.id === i.negocioId; }));
     });
   }
   function recordatorioPendientes(n, imgs, caps) {
