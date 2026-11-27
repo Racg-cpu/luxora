@@ -879,7 +879,12 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     var d = ds[ds.length - 1];
     return d && (d.ts || 0) > (img.estadoTs || 0) ? d : null;
   }
-  function porPublicar(img) { if (img.estado !== "aceptada") return false; var d = dias(img.fecha); return d === null || d >= -3; }
+  /* Negocios propios (Luxora): Raúl es el dueño, así que su aprobación cuenta como la del cliente en las descripciones. */
+  var PROPIOS = { luxora: 1 };
+  function esPropio(img) { return !!(img && PROPIOS[img.negocioId]); }
+  /* Imagen aprobada cuya descripción aún no está aprobada: no está lista para publicar. */
+  function faltaDescripcion(img) { if (!img || img.estado !== "aceptada") return false; var f = captionFirmada(img); return !(f && f.aprobada); }
+  function porPublicar(img) { if (img.estado !== "aceptada" || faltaDescripcion(img)) return false; var d = dias(img.fecha); return d === null || d >= -3; }
   function portada(img) {
     if (img.archivoId && /^image\//.test(img.archivoTipo || "")) return img.archivoId;
     var bs = img.borradores || [];
@@ -896,7 +901,10 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   function etiquetaTipo(t) { t = t || ""; return t.indexOf("image/") === 0 ? "Imagen" : t.indexOf("video/") === 0 ? "Video" : t === "application/pdf" ? "PDF" : "Archivo"; }
 
   /* ---------- piezas visuales ---------- */
-  function pillEstado(estado) { var e = E[estado] || E.pendiente; return h("span", { class: "pill " + e.c }, e.l); }
+  function pillEstado(estado, img) {
+    if (faltaDescripcion(img)) return h("span", { class: "pill e-soon", title: "La imagen está aprobada, pero la descripción todavía no" }, "Aprobada · falta descripción");
+    var e = E[estado] || E.pendiente; return h("span", { class: "pill " + e.c }, e.l);
+  }
   function marcadorNeg(n) {
     return h("span", { class: "neg" }, h("span", { class: "dot", vars: { "--c": colorVar(n) } }), n ? n.nombre : "Sin negocio");
   }
@@ -1256,7 +1264,8 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       h("div", { class: "minis" },
         c("aprobacion") ? h("span", { class: "pill e-soon" }, c("aprobacion") + " por aprobar") : null,
         (c("creacion") + c("pendiente") + c("cambios")) ? h("span", { class: "pill e-info" }, (c("creacion") + c("pendiente") + c("cambios")) + " en proceso") : null,
-        h("span", { class: "pill e-pub" }, c("publicada") + c("aceptada") + " listas")),
+        imgs.filter(faltaDescripcion).length ? h("span", { class: "pill e-soon" }, imgs.filter(faltaDescripcion).length + " falta descripción") : null,
+        h("span", { class: "pill e-pub" }, (c("publicada") + c("aceptada") - imgs.filter(faltaDescripcion).length) + " listas")),
       etapasBar(imgs),
       conImg.length ? mos : h("p", { class: "nota" }, plural(imgs.length, "imagen", "imágenes") + " registradas"));
   }
@@ -1301,7 +1310,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     /* Avisos admin */
     if (admin) {
       var decis = imgs.filter(function (i) { return decisionPendiente(i); });
-      var viejas = imgs.filter(function (i) { return i.estado === "aceptada" && !porPublicar(i); });
+      var viejas = imgs.filter(function (i) { return i.estado === "aceptada" && !faltaDescripcion(i) && !porPublicar(i); });
       if (decis.length || viejas.length) {
         var box = h("div", { class: "filas" });
         decis.forEach(function (i) {
@@ -1369,7 +1378,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     var n = negPorId(i.negocioId), d = dias(i.fecha), cerr = !ACTIVOS[i.estado];
     var bs = (i.borradores || []).length;
     var t = thumb(i);
-    add(t, h("span", { class: "esq" }, pillEstado(i.estado)));
+    add(t, h("span", { class: "esq" }, pillEstado(i.estado, i)));
     if (bs > 1 && !i.archivoId) add(t, h("span", { class: "cuenta" }, bs + " opciones"));
     return h("button", { class: "card glass", type: "button", onclick: function () { abrirImagen(i.id); } }, t,
       h("div", { class: "card-info" },
@@ -1402,7 +1411,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         h("span", { class: "dia-s" }, k === 0 ? "Hoy" : d.toLocaleDateString("es-MX", { weekday: "short" }).replace(".", "")),
         h("span", { class: "dia-n" }, String(d.getDate())));
       del.slice(0, 3).forEach(function (i) {
-        add(cel, h("button", { class: "dia-item " + (E[i.estado] || E.pendiente).c, type: "button", title: i.titulo, onclick: function () { abrirImagen(i.id); } }, i.titulo));
+        add(cel, h("button", { class: "dia-item " + (faltaDescripcion(i) ? "e-soon" : (E[i.estado] || E.pendiente).c), type: "button", title: i.titulo, onclick: function () { abrirImagen(i.id); } }, i.titulo));
       });
       if (del.length > 3) add(cel, h("span", { class: "nota" }, "+" + (del.length - 3)));
       add(cal, cel);
@@ -1480,7 +1489,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     if (!i) return null;
     var n = negPorId(i.negocioId), admin = adminActivo(), bs = i.borradores || [];
     var root = h("div", { class: "seccion", style: "gap:18px" });
-    add(root, cabHoja(i.titulo || "Sin título", h("div", { class: "acciones" }, marcadorNeg(n), pillEstado(i.estado), h("span", { class: "nota" }, fCorta(i.fecha) + (ACTIVOS[i.estado] ? " · " + textoDias(dias(i.fecha)) : "")), i.formato ? h("span", { class: "nota" }, i.formato) : null)));
+    add(root, cabHoja(i.titulo || "Sin título", h("div", { class: "acciones" }, marcadorNeg(n), pillEstado(i.estado, i), h("span", { class: "nota" }, fCorta(i.fecha) + (ACTIVOS[i.estado] ? " · " + textoDias(dias(i.fecha)) : "")), i.formato ? h("span", { class: "nota" }, i.formato) : null)));
 
     /* Decisión pendiente (admin) */
     var dec = admin ? decisionPendiente(i) : null;
@@ -1558,7 +1567,8 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
           h("button", { class: "btn", type: "button", disabled: !!S.subiendo["b" + i.id], onclick: function () { subirBorradores(i); } }, S.subiendo["b" + i.id] ? "Subiendo…" : "Subir borradores"),
           !i.archivoId ? h("button", { class: "btn-glass", type: "button", disabled: !!S.subiendo["f" + i.id], onclick: function () { subirFinal(i); } }, S.subiendo["f" + i.id] ? "Subiendo…" : "Subir versión final") : null,
           i.estado !== "aprobacion" && bs.length ? h("button", { class: "btn-glass", type: "button", onclick: function () { setEstado(i, "aprobacion").then(function () { aviso("Enviada al cliente para aprobación."); }); } }, "Mandar a aprobación") : null,
-          i.estado === "aceptada" ? h("button", { class: "btn-glass ok", type: "button", onclick: function () { setEstado(i, "publicada"); } }, "Marcar publicada") : null,
+          i.estado === "aceptada" && !faltaDescripcion(i) ? h("button", { class: "btn-glass ok", type: "button", onclick: function () { setEstado(i, "publicada"); } }, "Marcar publicada") : null,
+          faltaDescripcion(i) ? h("span", { class: "pill e-soon" }, "Para publicar falta aprobar la descripción") : null,
           h("button", { class: "btn-glass", type: "button", onclick: function () { formImagen(i, i.negocioId); } }, "Editar datos"),
           h("button", { class: "btn-glass", type: "button", onclick: function () {
             copiar("Hola, ya está lista \"" + i.titulo + "\" para que la revises en Luxora" + (APP_URL ? ": " + APP_URL : "") + ". Entra con tu correo y contraseña.", "Mensaje copiado. Pégalo en WhatsApp.");
@@ -1582,7 +1592,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     var c = i.caption && i.caption.texto ? i.caption : null;
     if (!c) return null;
     var desde = Date.parse(c.editada || c.aprobada || "") || 0;
-    var ok = comentariosDe(i.id).some(function (x) { return x.tipo === "aprobado_caption" && esDeCliente(x) && (x.ts || 0) >= desde; });
+    var ok = comentariosDe(i.id).some(function (x) { return x.tipo === "aprobado_caption" && (esDeCliente(x) || (esPropio(i) && x.autor === "raul")) && (x.ts || 0) >= desde; });
     return { caption: c, aprobada: ok };
   }
   function captionsPendientes(negs) {
@@ -1728,13 +1738,13 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     var abierto = S.capEdit === i.id, firma = captionFirmada(i);
     var caja = h("div", { class: "seccion", style: "gap:10px" },
       h("div", { class: "acciones", style: "justify-content:space-between" }, h("span", { class: "kicker" }, "Descripción para Instagram"),
-        firma.aprobada ? h("span", { class: "pill e-ok" }, admin ? "Aprobada por el cliente" : "Aprobaste esta descripción") : h("span", { class: "pill e-soon" }, admin ? "Esperando al cliente" : "Falta tu aprobación")),
+        firma.aprobada ? h("span", { class: "pill e-ok" }, admin && !esPropio(i) ? "Aprobada por el cliente" : "Descripción aprobada") : h("span", { class: "pill e-soon" }, admin && !esPropio(i) ? "Esperando al cliente" : "Falta aprobar la descripción")),
       h("div", { class: "caption-txt" }, c.texto),
       h("div", { class: "acciones" },
-        !admin && !firma.aprobada ? h("button", { class: "btn", type: "button", onclick: function (e) {
+        (!admin || esPropio(i)) && !firma.aprobada ? h("button", { class: "btn", type: "button", onclick: function (e) {
           e.currentTarget.disabled = true; comentar(i.id, "aprobado_caption", "").then(function () { aviso("¡Gracias! Aprobaste la descripción."); });
         } }, "Aprobar descripción") : null,
-        admin && !firma.aprobada ? h("button", { class: "btn-glass", type: "button", onclick: function () { copiar(recordatorioCaption([i]), "Recordatorio copiado. Pégalo en WhatsApp."); } }, "Copiar recordatorio para WhatsApp") : null,
+        admin && !esPropio(i) && !firma.aprobada ? h("button", { class: "btn-glass", type: "button", onclick: function () { copiar(recordatorioCaption([i]), "Recordatorio copiado. Pégalo en WhatsApp."); } }, "Copiar recordatorio para WhatsApp") : null,
         h("button", { class: "btn-glass", type: "button", onclick: function () { copiar(c.texto, "Descripción copiada. Pégala en Instagram."); } }, "Copiar descripción"),
         c.corto ? h("button", { class: "btn-glass", type: "button", onclick: function () { copiar(c.corto, "Versión corta copiada."); } }, "Copiar versión corta") : null,
         h("button", { class: "btn-glass", type: "button", "aria-expanded": abierto ? "true" : "false", onclick: function () { S.capEdit = abierto ? null : i.id; pintarHoja(); } },
@@ -2414,6 +2424,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     imgs.forEach(function (i) {
       var d = dias(i.fecha), dec = decisionPendiente(i);
       if (dec) { items.push({ p: 0, img: i, tag: dec.tipo === "aprobado" ? "El cliente aprobó" : "Pidió cambios", c: dec.tipo === "aprobado" ? "e-ok" : "e-late" }); return; }
+      if (faltaDescripcion(i) && d !== null && d <= 0) { items.push({ p: 1, img: i, tag: "Falta aprobar la descripción", c: "e-soon" }); return; }
       if (i.estado === "aceptada" && d !== null && d <= 0 && d >= -3) { items.push({ p: 1, img: i, tag: d === 0 ? "Publicar hoy" : "Publicar (atrasada)", c: "e-pub" }); return; }
       if (!ACTIVOS[i.estado] || i.estado === "aceptada" || d === null) return;
       if (d < 0) items.push({ p: 0, img: i, tag: textoDias(d), c: "e-late" });
@@ -2510,7 +2521,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     crea.slice(0, 7).forEach(function (i) {
       add(creaBox, h("button", { class: "fila", type: "button", onclick: function () { abrirImagen(i.id); } }, fechaNum(i.fecha),
         h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, i.titulo), h("span", { class: "fila-sub" }, marcadorNeg(negPorId(i.negocioId)))),
-        pillEstado(i.estado)));
+        pillEstado(i.estado, i)));
     });
     add(bento, h("section", { class: "w glass w-6" }, h("div", { class: "w-titulo" }, "Por crear", h("span", { class: "n" }, String(crea.length))), crea.length ? creaBox : vacio("Nada por crear", "Las solicitudes que conviertas en imagen aparecen aquí.")));
 
