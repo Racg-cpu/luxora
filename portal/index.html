@@ -2295,7 +2295,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
 
   function bloqueCaption(i, admin) {
     var c = i.caption && i.caption.texto ? i.caption : null;
-    if (!c) return null;
+    if (!c || esHistoria(i)) return null; /* las historias no llevan descripción */
     var abierto = S.capEdit === i.id, firma = captionFirmada(i);
     var caja = h("div", { class: "seccion", style: "gap:10px" },
       h("div", { class: "acciones", style: "justify-content:space-between" }, h("span", { class: "kicker" }, "Descripción para Instagram"),
