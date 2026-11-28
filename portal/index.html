@@ -392,6 +392,21 @@ details.historial[open] > summary::after { content: " ▴"; }
 
 /* Mesa (bento) */
 .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
+.subnav { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 76px); z-index: 5; align-self: stretch; }
+.resumen-mes { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.progreso { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.progreso i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #9d791c, #e2c27a); }
+.fila.prox { flex: 1; min-width: 260px; }
+.barra-gal { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.barra-gal input, .barra-gal select { min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--rim); background: var(--glass-lo); color: inherit; font: inherit; font-size: 15px; }
+.barra-gal input { flex: 1; min-width: 200px; }
+.barra-gal select option { background: #001f3f; }
+.feed-ig { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px; border-radius: 24px; max-width: 620px; }
+.feed-celda { position: relative; padding: 0; border: 0; background: none; cursor: pointer; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 6px; }
+.feed-celda .thumb { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }
+.feed-prox { position: absolute; left: 6px; top: 6px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: rgba(0, 20, 42, 0.8); color: var(--gold); }
+.desc-fila { align-items: flex-start; }
+.desc-txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
 .stat-btn { font: inherit; color: inherit; text-align: left; cursor: pointer; transition: transform 0.2s ease, border-color 0.2s ease; }
 .stat-btn:hover { transform: translateY(-2px); border-color: var(--gold); }
 .buscador input { width: 100%; min-height: 50px; padding: 12px 18px; border-radius: 999px; border: 1px solid var(--rim); background: var(--glass-lo); color: inherit; font: inherit; font-size: 16px; }
@@ -559,7 +574,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     isOwner: false, isAdmin: false, guest: false, escribe: null,
     negocios: [], imagenes: [], comentarios: [], solicitudes: [], reportes: [], accesos: [], tareas: [], marcas: [], anuncios: [], marca: {}, v5: false,
     cargado: {}, sesion: null, authUid: null, authEmail: "", modoLogin: "entrar", errorCarga: "", verComo: null, filtro: {}, filtroMesa: "todos",
-    subiendo: {}, confirma: null, confirmaT: null, fallos: 0, bloqueo: 0, opcionElegida: {}, adjunto: {}, verAdjuntos: null, v18: false
+    subiendo: {}, confirma: null, confirmaT: null, fallos: 0, bloqueo: 0, opcionElegida: {}, calOff: {}, buscaNeg: {}, ordenNeg: {}, modoNeg: {}, verDescs: {}, adjunto: {}, verAdjuntos: null, v18: false
   };
 
   /* ---------- Supabase: conexión ---------- */
@@ -1386,14 +1401,14 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     }
     return caja;
   }
-  function actividadReciente(todas) {
+  function actividadReciente(todas, negId, max) {
     var ids = {}; todas.forEach(function (i) { ids[i.id] = i; });
     var ev = [];
     S.comentarios.forEach(function (c) { if (esDeCliente(c) && ids[c.imagenId]) ev.push({ ts: c.ts || 0, img: ids[c.imagenId], c: c }); });
-    S.solicitudes.forEach(function (x) { if (negPorId(x.negocioId)) ev.push({ ts: x.ts || 0, sol: x }); });
+    S.solicitudes.forEach(function (x) { if (negPorId(x.negocioId) && (!negId || x.negocioId === negId)) ev.push({ ts: x.ts || 0, sol: x }); });
     ev.sort(function (a, b) { return b.ts - a.ts; });
     var f = h("div", { class: "filas" });
-    ev.slice(0, 6).forEach(function (e) {
+    ev.slice(0, max || 6).forEach(function (e) {
       var que = e.sol ? "Pidió una imagen: " + e.sol.titulo :
         e.c.tipo === "aprobado" ? "Aprobó «" + e.img.titulo + "»" : e.c.tipo === "cambios" ? "Pidió cambios en «" + e.img.titulo + "»" :
         e.c.tipo === "aprobado_caption" ? "Aprobó la descripción de «" + e.img.titulo + "»" : e.c.tipo === "cambios_caption" ? "Pidió cambios a la descripción de «" + e.img.titulo + "»" :
@@ -1530,23 +1545,32 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
           h("div", { class: "acciones" }, h("button", { class: "btn", type: "button", onclick: function () { formSolicitud(n); } }, "Pedir una imagen"),
             S.cargado.marcas ? h("a", { class: "btn-glass", href: "#marca-" + n.id, style: "text-decoration:none" }, "Mi marca") : null)),
       h("div", { class: "stats" },
-        stat(c("aprobacion"), "por aprobar", "soon"),
-        stat(c("pendiente") + c("creacion") + c("cambios"), "en proceso", "info"),
-        stat(imgs.filter(porPublicar).length, "por publicar", "ok"),
-        imgs.filter(faltaDescripcion).length ? stat(imgs.filter(faltaDescripcion).length, "descripción por aprobar", "soon") : null,
-        stat(c("publicada"), "publicadas", "pub"),
-        stat(S.reportes.filter(function (r) { return r.negocioId === n.id; }).length, "reportes", "")));
+        statLista(imgs.filter(function (i) { return i.estado === "aprobacion"; }), "por aprobar", "soon", admin ? "Esperando al cliente" : "Para que apruebes"),
+        statLista(imgs.filter(function (i) { return i.estado === "pendiente" || i.estado === "creacion" || i.estado === "cambios"; }), "en proceso", "info", "En proceso"),
+        statLista(imgs.filter(porPublicar), "por publicar", "ok", "Por publicar"),
+        imgs.filter(faltaDescripcion).length ? statLista(imgs.filter(faltaDescripcion), "descripción por aprobar", "soon", "Descripción por aprobar") : null,
+        statLista(imgs.filter(function (i) { return i.estado === "publicada"; }), "publicadas", "pub", "Publicadas"),
+        stat(S.reportes.filter(function (r) { return r.negocioId === n.id; }).length, "reportes", "")),
+      resumenMes(n, imgs),
+      admin ? h("div", { class: "acciones" },
+        h("button", { class: "btn-glass", type: "button", onclick: function () { copiar(resumenParaCliente(n, imgs), "Resumen copiado. Pégalo en WhatsApp o en un DM."); } }, "Copiar resumen para el cliente")) : null);
     add(root, hero);
+
+    /* Navegación dentro del negocio */
+    var secs = [["n-aprobar", "Por aprobar"], ["n-cal", "Calendario"], ["n-imagenes", "Imágenes"], ["n-desc", "Descripciones"], ["n-act", "Actividad"], ["n-sol", "Solicitudes"], ["n-anuncios", "Anuncios"], ["n-reportes", "Reportes"]];
+    var subnav = h("nav", { class: "chips glass subnav", "aria-label": "Secciones del negocio" });
+    secs.forEach(function (x) { add(subnav, h("button", { class: "chip", type: "button", onclick: function () { var el = document.getElementById(x[0]); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); } }, x[1])); });
+    add(root, subnav);
 
     /* Por aprobar */
     var aprobar = imgs.filter(function (i) { return i.estado === "aprobacion"; }).sort(porFecha);
     if (aprobar.length) {
       var car = h("div", { class: "carrusel" });
       aprobar.forEach(function (i) { add(car, tarjetaAprobar(i)); });
-      add(root, h("section", { class: "seccion" },
+      add(root, h("section", { class: "seccion", id: "n-aprobar" },
         h("div", { class: "seccion-cab" }, h("h2", { class: "h2" }, admin ? "Esperando al cliente" : "Para que apruebes", h("span", { class: "n" }, String(aprobar.length)))),
         car));
-    }
+    } else add(root, h("span", { id: "n-aprobar" }));
 
     /* Avisos admin */
     if (admin) {
@@ -1574,7 +1598,14 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     }
 
     /* Calendario */
-    add(root, h("section", { class: "seccion" }, h("h2", { class: "h2" }, "Próximos 14 días"), calendario(imgs)));
+    var off = S.calOff[n.id] || 0;
+    add(root, h("section", { class: "seccion", id: "n-cal" },
+      h("div", { class: "seccion-cab" }, h("h2", { class: "h2" }, off === 0 ? "Próximos 14 días" : off < 0 ? "Días anteriores" : "Más adelante"),
+        h("div", { class: "acciones" },
+          h("button", { class: "btn-glass", type: "button", "aria-label": "Semana anterior", onclick: function () { S.calOff[n.id] = off - 7; render(); } }, "←"),
+          off !== 0 ? h("button", { class: "btn-glass", type: "button", onclick: function () { S.calOff[n.id] = 0; render(); } }, "Hoy") : null,
+          h("button", { class: "btn-glass", type: "button", "aria-label": "Semana siguiente", onclick: function () { S.calOff[n.id] = off + 7; render(); } }, "→"))),
+      calendario(imgs, off)));
 
     /* Galería */
     var f = S.filtro[n.id] || "activas";
@@ -1591,29 +1622,107 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       if (!cnt && x[0] !== "activas" && x[0] !== "todas" && x[0] !== f) return;
       add(chips, h("button", { class: "chip", type: "button", "aria-pressed": f === x[0] ? "true" : "false", onclick: function () { S.filtro[n.id] = x[0]; render(); } }, x[1], h("span", { class: "n" }, String(cnt))));
     });
-    var lista = imgs.filter(function (i) { return pasa(i, f); }).sort(f === "publicada" || f === "todas" ? function (a, b) { return -porFecha(a, b); } : porFecha);
-    var grid = h("div", { class: "grid-img" });
-    lista.forEach(function (i) { add(grid, tarjetaImagen(i)); });
-    add(root, h("section", { class: "seccion" },
+    var qN = (S.buscaNeg[n.id] || "").trim();
+    var sinAc = function (t) { return (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
+    var orden = S.ordenNeg[n.id] || "fecha", modo = S.modoNeg[n.id] || "cuadricula";
+    var ORD = { fecha: porFecha, recientes: function (a, b) { return -porFecha(a, b); }, estado: function (a, b) { var o = ["cambios", "aprobacion", "creacion", "pendiente", "aceptada", "publicada", "cancelada"]; return o.indexOf(a.estado) - o.indexOf(b.estado) || porFecha(a, b); }, nombre: function (a, b) { return (a.titulo || "").localeCompare(b.titulo || "", "es"); } };
+    var lista = imgs.filter(function (i) { return modo === "feed" ? (i.estado === "publicada" || i.estado === "aceptada") : pasa(i, f); })
+      .filter(function (i) { return !qN || sinAc(i.titulo).indexOf(sinAc(qN)) >= 0; })
+      .sort(modo === "feed" ? function (a, b) { return -porFecha(a, b); } : (S.ordenNeg[n.id] ? ORD[orden] : (f === "publicada" || f === "todas" ? ORD.recientes : porFecha)));
+    var grid;
+    if (modo === "lista") { grid = h("div", { class: "filas" }); lista.forEach(function (i) { add(grid, filaImagenCorta(i)); }); }
+    else if (modo === "feed") {
+      grid = h("div", { class: "feed-ig glass" });
+      lista.forEach(function (i) { var t = thumb(i); add(grid, h("button", { class: "feed-celda", type: "button", title: i.titulo + " · " + fCorta(i.fecha), onclick: function () { abrirImagen(i.id); } }, t, i.estado === "aceptada" ? h("span", { class: "feed-prox" }, "Próxima") : null)); });
+    } else { grid = h("div", { class: "grid-img" }); lista.forEach(function (i) { add(grid, tarjetaImagen(i)); }); }
+    var buscN = h("input", { id: "busca-neg-" + n.id, type: "search", placeholder: "Buscar en " + n.nombre, value: S.buscaNeg[n.id] || "", "aria-label": "Buscar imagen en este negocio" });
+    buscN.addEventListener("input", function () { S.buscaNeg[n.id] = buscN.value; refrescar(); });
+    var selOrden = h("select", { id: "orden-neg-" + n.id, "aria-label": "Ordenar" },
+      [["fecha", "Fecha más próxima"], ["recientes", "Más recientes"], ["estado", "Por estado"], ["nombre", "Por nombre"]].map(function (o) { return h("option", { value: o[0] }, o[1]); }));
+    selOrden.value = orden;
+    selOrden.addEventListener("change", function () { S.ordenNeg[n.id] = selOrden.value; render(); });
+    var modos = h("div", { class: "chips glass", role: "group", "aria-label": "Cómo ver" });
+    [["cuadricula", "Cuadrícula"], ["lista", "Lista"], ["feed", "Vista Instagram"]].forEach(function (m) {
+      add(modos, h("button", { class: "chip", type: "button", "aria-pressed": modo === m[0] ? "true" : "false", onclick: function () { S.modoNeg[n.id] = m[0]; render(); } }, m[1]));
+    });
+    var barraGal = h("div", { class: "barra-gal" }, buscN, modo !== "feed" ? selOrden : null, modos);
+    add(root, h("section", { class: "seccion", id: "n-imagenes" },
       h("div", { class: "seccion-cab" }, h("h2", { class: "h2" }, "Imágenes", h("span", { class: "n" }, String(imgs.length))), admin ? h("button", { class: "btn-glass", type: "button", onclick: function () { formImagen(null, n.id); } }, "+ Nueva imagen") : null),
-      chips,
-      lista.length ? grid : vacio("Nada en este filtro", admin ? "Crea una imagen nueva o cambia el filtro." : "Cuando haya imágenes en esta etapa, aparecen aquí.")));
+      barraGal,
+      modo === "feed" ? h("p", { class: "nota" }, "Así se verá tu perfil: las publicadas y las aprobadas que vienen (marcadas «Próxima»), de la más nueva a la más vieja.") : chips,
+      lista.length ? grid : vacio(qN ? "Sin resultados" : "Nada en este filtro", qN ? "No hay imágenes con «" + qN + "»." : admin ? "Crea una imagen nueva o cambia el filtro." : "Cuando haya imágenes en esta etapa, aparecen aquí.")));
+
+    /* Descripciones para Instagram */
+    add(root, seccionDescripciones(n, imgs, admin));
+
+    /* Actividad del negocio */
+    add(root, h("section", { class: "seccion", id: "n-act" }, h("h2", { class: "h2" }, "Actividad"), h("div", { class: "w glass" }, actividadReciente(imgs, n.id, 10))));
 
     /* Solicitudes */
     var sols = S.solicitudes.filter(function (s) { return s.negocioId === n.id; }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
     var solBox = h("div", { class: "filas" });
     sols.slice(0, 12).forEach(function (s) { add(solBox, filaSolicitud(s)); });
-    add(root, h("section", { class: "seccion" },
+    add(root, h("section", { class: "seccion", id: "n-sol" },
       h("div", { class: "seccion-cab" }, h("h2", { class: "h2" }, "Solicitudes", h("span", { class: "n" }, String(sols.filter(function (s) { return s.estado === "nueva"; }).length || ""))),
         !admin ? h("button", { class: "btn-glass", type: "button", onclick: function () { formSolicitud(n); } }, "Pedir una imagen") : null),
       sols.length ? solBox : vacio("Sin solicitudes", admin ? "Lo que el cliente pida desde su portal aparece aquí." : "¿Necesitas una imagen nueva? Pídela con el botón de arriba.")));
 
     /* Anuncios */
-    add(root, seccionAnuncios(n, admin));
+    add(root, h("div", { id: "n-anuncios" }, seccionAnuncios(n, admin)));
 
     /* Reportes */
-    add(root, seccionReportes(n));
+    add(root, h("div", { id: "n-reportes" }, seccionReportes(n)));
     return root;
+  }
+  /* ---------- piezas de la vista de negocio ---------- */
+  function resumenMes(n, imgs) {
+    var h0 = hoy(), ini = iso(new Date(h0.getFullYear(), h0.getMonth(), 1)), fin = iso(new Date(h0.getFullYear(), h0.getMonth() + 1, 0));
+    var delMes = imgs.filter(function (i) { return i.fecha && i.fecha >= ini && i.fecha <= fin && i.estado !== "cancelada"; });
+    var pub = delMes.filter(function (i) { return i.estado === "publicada"; }).length;
+    var prox = imgs.filter(function (i) { return i.fecha && i.fecha >= iso(h0) && ACTIVOS[i.estado]; }).sort(porFecha)[0];
+    var pct = delMes.length ? Math.round(pub / delMes.length * 100) : 0;
+    var mes = h0.toLocaleDateString("es-MX", { month: "long" });
+    return h("div", { class: "resumen-mes" },
+      h("div", { class: "seccion", style: "gap:6px;flex:1;min-width:220px" },
+        h("span", { class: "fila-sub" }, cap(mes) + ": ", h("b", null, pub + " de " + plural(delMes.length, "publicación", "publicaciones")), " ya publicadas"),
+        h("div", { class: "progreso", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": "Avance del mes" }, h("i", { style: "width:" + pct + "%" }))),
+      prox ? h("button", { class: "fila prox", type: "button", onclick: function () { abrirImagen(prox.id); } }, thumb(prox, "mini"),
+        h("div", { class: "fila-mid" }, h("span", { class: "fila-sub" }, "Próxima publicación · " + fCorta(prox.fecha) + " · " + textoDias(dias(prox.fecha))), h("span", { class: "fila-titulo" }, prox.titulo)), pillEstado(prox.estado, prox)) : null);
+  }
+  function resumenParaCliente(n, imgs) {
+    var apr = imgs.filter(function (i) { return i.estado === "aprobacion"; }).sort(porFecha);
+    var caps = captionsPendientes([n]);
+    var prox = imgs.filter(function (i) { return i.fecha && i.fecha >= iso(hoy()) && (i.estado === "aceptada" || i.estado === "publicada"); }).sort(porFecha).slice(0, 5);
+    var enProc = imgs.filter(function (i) { return i.estado === "pendiente" || i.estado === "creacion" || i.estado === "cambios"; });
+    var t = ["Hola, te comparto cómo va " + n.nombre + " en Luxora:"];
+    if (apr.length) t.push("\nPara que apruebes:\n" + apr.map(function (i) { return "• " + i.titulo + " (" + fCorta(i.fecha) + ")"; }).join("\n"));
+    if (caps.length) t.push("\nDescripciones por aprobar:\n" + caps.map(function (i) { return "• " + i.titulo; }).join("\n"));
+    if (enProc.length) t.push("\nEstamos trabajando en: " + enProc.map(function (i) { return i.titulo; }).join(", ") + ".");
+    if (prox.length) t.push("\nPróximas publicaciones:\n" + prox.map(function (i) { return "• " + fCorta(i.fecha) + ": " + i.titulo; }).join("\n"));
+    if (!apr.length && !caps.length) t.push("\nNo tienes nada pendiente de aprobar. ¡Gracias!");
+    if (APP_URL) t.push("\nTodo está en tu portal: " + APP_URL);
+    return t.join("\n");
+  }
+  function seccionDescripciones(n, imgs, admin) {
+    var conCap = imgs.filter(function (i) { return i.caption && i.caption.texto && i.estado !== "cancelada" && !esHistoria(i); })
+      .sort(function (a, b) { return -porFecha(a, b); });
+    var abiertas = S.verDescs[n.id];
+    var f = h("div", { class: "filas" });
+    conCap.slice(0, abiertas ? 50 : 4).forEach(function (i) {
+      var firma = captionFirmada(i);
+      add(f, h("div", { class: "fila desc-fila" },
+        thumb(i, "mini"),
+        h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, i.titulo),
+          h("span", { class: "fila-sub desc-txt" }, i.caption.corto || i.caption.texto)),
+        h("div", { class: "acciones" },
+          h("span", { class: "pill " + (firma && firma.aprobada ? "e-ok" : "e-soon") }, firma && firma.aprobada ? "Aprobada" : "Por aprobar"),
+          h("button", { class: "btn-glass", type: "button", onclick: function () { copiar(i.caption.texto, "Descripción copiada."); } }, "Copiar"),
+          h("button", { class: "btn-glass", type: "button", onclick: function () { abrirImagen(i.id); } }, "Abrir"))));
+    });
+    return h("section", { class: "seccion", id: "n-desc" },
+      h("div", { class: "seccion-cab" }, h("h2", { class: "h2" }, "Descripciones para Instagram", h("span", { class: "n" }, String(conCap.length))),
+        conCap.length > 4 ? h("button", { class: "btn-glass", type: "button", onclick: function () { S.verDescs[n.id] = !abiertas; render(); } }, abiertas ? "Ver menos" : "Ver todas") : null),
+      conCap.length ? f : vacio("Sin descripciones todavía", "Cuando se apruebe una imagen, su descripción aparece aquí lista para copiar."));
   }
   function tarjetaImagen(i) {
     var n = negPorId(i.negocioId), d = dias(i.fecha), cerr = !ACTIVOS[i.estado];
@@ -1643,13 +1752,14 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         h("span", { class: "fila-sub" }, fCorta(i.fecha) + " · " + textoDias(d), bs.length > 1 ? " · " + bs.length + " opciones" : "")),
       h("span", { class: "btn", style: "align-self:flex-start" }, adminActivo() ? "Ver detalle" : "Revisar y aprobar"));
   }
-  function calendario(imgs) {
-    var cal = h("div", { class: "cal" }), base = hoy();
+  function calendario(imgs, off) {
+    var cal = h("div", { class: "cal" }), base = hoy(); off = off || 0;
     for (var k = 0; k < 14; k++) {
-      var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + k), s = iso(d);
+      var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + off + k), s = iso(d);
       var del = imgs.filter(function (i) { return i.fecha === s && i.estado !== "cancelada"; });
-      var cel = h("div", { class: "dia glass" + (k === 0 ? " hoy" : "") },
-        h("span", { class: "dia-s" }, k === 0 ? "Hoy" : d.toLocaleDateString("es-MX", { weekday: "short" }).replace(".", "")),
+      var esHoy = off + k === 0;
+      var cel = h("div", { class: "dia glass" + (esHoy ? " hoy" : "") },
+        h("span", { class: "dia-s" }, esHoy ? "Hoy" : d.toLocaleDateString("es-MX", { weekday: "short" }).replace(".", "") + (d.getDate() === 1 || k === 0 ? " · " + d.toLocaleDateString("es-MX", { month: "short" }).replace(".", "") : "")),
         h("span", { class: "dia-n" }, String(d.getDate())));
       del.slice(0, 3).forEach(function (i) {
         add(cel, h("button", { class: "dia-item " + (faltaDescripcion(i) ? "e-soon" : (E[i.estado] || E.pendiente).c), type: "button", title: i.titulo, onclick: function () { abrirImagen(i.id); } }, i.titulo));
