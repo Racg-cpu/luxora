@@ -392,6 +392,28 @@ details.historial[open] > summary::after { content: " ▴"; }
 
 /* Mesa (bento) */
 .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
+.stat-btn { font: inherit; color: inherit; text-align: left; cursor: pointer; transition: transform 0.2s ease, border-color 0.2s ease; }
+.stat-btn:hover { transform: translateY(-2px); border-color: var(--gold); }
+.buscador input { width: 100%; min-height: 50px; padding: 12px 18px; border-radius: 999px; border: 1px solid var(--rim); background: var(--glass-lo); color: inherit; font: inherit; font-size: 16px; }
+.buscador input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(226, 194, 122, 0.2); }
+.semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.semana .dia { border-radius: 22px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 120px; }
+.semana .dia.hoy { border-color: var(--gold); }
+.semana .dia-cab { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 700; color: var(--muted); }
+.semana .dia-cab b { font-family: var(--f-display); font-size: 1.6rem; color: inherit; }
+.semana .dia-item { font: inherit; font-size: 12.5px; text-align: left; padding: 6px 9px; border-radius: 12px; border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.semana .dia-vacio { color: var(--muted); font-size: 13px; }
+.barras { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; align-items: end; height: 180px; }
+.barra-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; min-width: 0; }
+.barra-col .barra { width: 100%; max-width: 44px; border-radius: 10px 10px 4px 4px; background: linear-gradient(180deg, rgba(226, 194, 122, 0.85), rgba(157, 121, 28, 0.55)); }
+.barra-col.actual .barra { background: linear-gradient(180deg, #f3d996, #c9a34e); }
+.barra-n { font-size: 13px; font-weight: 700; }
+.barra-l { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 760px) {
+  .semana { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(130px, 42%); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+  .semana .dia { scroll-snap-align: start; }
+  .barra-l { font-size: 10px; }
+}
 .w { padding: 20px; border-radius: 32px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .w-12 { grid-column: span 12; } .w-8 { grid-column: span 8; } .w-7 { grid-column: span 7; } .w-6 { grid-column: span 6; } .w-5 { grid-column: span 5; } .w-4 { grid-column: span 4; }
 .w-titulo { font-family: var(--f-display); font-weight: 700; font-size: 1.75rem; display: flex; align-items: baseline; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
@@ -1032,6 +1054,11 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     document.documentElement.style.overflow = "";
   }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && hoja) cerrarHoja(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "/" || hoja) return;
+    var t = e.target && e.target.tagName; if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+    var b = document.getElementById("busca-inicio"); if (b) { e.preventDefault(); b.focus(); }
+  });
   function pintarHoja(primera) {
     if (!hoja) return;
     var c = capturar(hoja.panel);
@@ -1092,6 +1119,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     function link(href, txt) { return h("a", { href: "#" + href, "aria-current": (r === href || (href === "" && r.indexOf("negocio-") === 0)) ? "page" : null }, txt); }
     if (S.isAdmin) {
       add(nav, [link("", "Negocios")]);
+      if (S.isOwner) add(nav, link("mesa", "Hoy"));
       if (S.isOwner) add(nav, h("a", { href: "https://claude.ai/artifact/JynmQTT3ff6389LvRz9NZV", target: "_blank", rel: "noopener" }, "Mi Mesa ↗"));
       add(nav, [link("accesos", "Accesos"), link("marca", "Marca"), h("button", { type: "button", onclick: cerrarSesion }, "Salir")]);
     } else if (sesionValida()) {
@@ -1220,17 +1248,56 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         h("h1", { class: "h1" }, "Hola, ", h("span", { class: "iri" }, a.nombre || "bienvenido")),
         h("p", { class: "lead" }, "Elige un negocio para ver sus imágenes, aprobar diseños y revisar tus reportes de anuncios.")]);
     }
+    var est = function (e) { return todas.filter(function (i) { return i.estado === e; }); };
+    var enProc = todas.filter(function (i) { return i.estado === "creacion" || i.estado === "pendiente" || i.estado === "cambios"; });
     add(hero, h("div", { class: "stats" },
-      stat(cuenta("aprobacion"), "por aprobar", "soon"),
-      stat(cuenta("creacion") + cuenta("pendiente") + cuenta("cambios"), "en proceso", "info"),
-      stat(todas.filter(porPublicar).length, "por publicar", "ok"),
-      todas.filter(faltaDescripcion).length ? stat(todas.filter(faltaDescripcion).length, "descripción por aprobar", "soon") : null,
-      stat(cuenta("publicada"), "publicadas", "pub"),
+      statLista(est("aprobacion"), "por aprobar", "soon", adminActivo() ? "Esperando al cliente" : "Para que apruebes"),
+      statLista(enProc, "en proceso", "info", "En proceso"),
+      statLista(todas.filter(porPublicar), "por publicar", "ok", "Por publicar"),
+      todas.filter(faltaDescripcion).length ? statLista(todas.filter(faltaDescripcion), "descripción por aprobar", "soon", "Descripción por aprobar") : null,
+      statLista(est("publicada"), "publicadas", "pub", "Publicadas"),
       adminActivo() ? stat(nuevasSol.length, "solicitudes nuevas", nuevasSol.length ? "late" : "") : null));
+    /* Acciones rápidas + última actualización */
+    add(hero, h("div", { class: "acciones", style: "justify-content:space-between" },
+      h("div", { class: "acciones" },
+        adminActivo() ? h("button", { class: "btn", type: "button", onclick: function () { formImagen(null, negs[0] ? negs[0].id : null); } }, "+ Nueva imagen") : null,
+        !adminActivo() && negs.length ? h("button", { class: "btn", type: "button", onclick: function () { pedirImagenRapido(negs); } }, "Pedir una imagen") : null,
+        adminActivo() && S.isOwner ? h("a", { class: "btn-glass", href: "#mesa", style: "text-decoration:none" }, "Ver todo lo de hoy") : null),
+      h("span", { class: "nota" }, "Actualizado " + haceTiempo(S.actualizado || Date.now()) + " · ",
+        h("button", { class: "txt", type: "button", onclick: actualizarAhora }, "Actualizar"))));
     add(root, hero);
 
+    /* Buscador (tecla /) */
+    add(root, buscadorInicio(todas));
+
+    /* Para hoy y actividad (admin) · Lo que necesita tu atención (cliente) */
+    if (adminActivo()) {
+      var hoyItems = itemsParaHoy(function (x) { return negs.some(function (n) { return n.id === x.negocioId; }); }, todas);
+      var bento = h("div", { class: "bento" });
+      var hoyBox = h("div", { class: "filas" });
+      hoyItems.slice(0, 6).forEach(function (x) { add(hoyBox, filaHoy(x)); });
+      add(bento, h("section", { class: "w glass w-7" },
+        h("div", { class: "w-titulo" }, "Para hoy", h("span", { class: "n" }, String(hoyItems.length))),
+        hoyItems.length ? hoyBox : vacio("Nada urgente", "Ni vencidas, ni de hoy, ni de mañana."),
+        hoyItems.length > 6 && S.isOwner ? h("a", { class: "txt", href: "#mesa" }, "Ver las " + hoyItems.length + " →") : null));
+      add(bento, h("section", { class: "w glass w-5" }, h("div", { class: "w-titulo" }, "Actividad de clientes"), actividadReciente(todas)));
+      add(root, bento);
+    } else {
+      var atn = est("aprobacion").sort(porFecha), capsCli = captionsPendientes(negs);
+      if (atn.length || capsCli.length) {
+        var fAt = h("div", { class: "filas" });
+        atn.forEach(function (i) { add(fAt, filaImagenCorta(i, "Aprobar imagen", "e-soon")); });
+        capsCli.forEach(function (i) { add(fAt, filaImagenCorta(i, "Aprobar descripción", "e-soon")); });
+        add(root, h("section", { class: "seccion" }, h("h2", { class: "h2" }, "Necesita tu atención", h("span", { class: "n" }, String(atn.length + capsCli.length))), fAt));
+      }
+    }
+
+    /* Esta semana */
+    add(root, semanaInicio(todas));
+
+    /* Negocios: primero los que necesitan algo */
     var grid = h("div", { class: "grid-neg" });
-    negs.forEach(function (n) { add(grid, tileNegocio(n)); });
+    negs.slice().sort(function (a, b) { return urgenciaNeg(b) - urgenciaNeg(a); }).forEach(function (n) { add(grid, tileNegocio(n)); });
     if (adminActivo()) add(grid, h("button", { class: "tile glass nuevo", type: "button", onclick: function () { formNegocio(null); } }, h("span", { class: "mas" }, "+"), "Agregar negocio"));
     if (!negs.length && !adminActivo()) add(grid, vacio("Aún no hay negocios en tu acceso", "Pídele a tu contacto de Luxora que te los asigne."));
     add(root, h("section", { class: "seccion" }, h("h2", { class: "h2" }, "Negocios", h("span", { class: "n" }, String(negs.length))), grid));
@@ -1265,7 +1332,127 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       add(root, h("section", { class: "seccion" }, h("h2", { class: "h2" }, "Solicitudes nuevas", h("span", { class: "n" }, String(nuevasSol.length))), filas));
     }
     if (adminActivo() && S.vProspectos) add(root, seccionProspectos());
+    if (adminActivo()) add(root, productividad(todas));
     return root;
+  }
+  /* ---------- piezas del Inicio ---------- */
+  function haceTiempo(ts) {
+    var s_ = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    return s_ < 45 ? "hace un momento" : s_ < 3600 ? "hace " + Math.round(s_ / 60) + " min" : "a las " + new Date(ts).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
+  }
+  function actualizarAhora() { if (S.db) { S.db.recargarTodo(); cargarProspectos(); S.actualizado = Date.now(); aviso("Actualizando…"); } }
+  function statLista(lista, label, cls, titulo) {
+    return h("button", { class: "stat glass stat-btn " + (cls || ""), type: "button", title: "Ver " + label, onclick: function () { abrirLista(titulo, lista); } },
+      h("b", null, String(lista.length)), h("span", null, label));
+  }
+  function abrirLista(titulo, lista) {
+    abrirHoja(function () {
+      var f = h("div", { class: "filas" });
+      lista.slice().sort(porFecha).forEach(function (i) { add(f, filaImagenCorta(i)); });
+      return h("div", { class: "seccion" }, cabHoja(titulo, h("span", { class: "kicker" }, plural(lista.length, "imagen", "imágenes"))),
+        lista.length ? f : vacio("Nada por aquí", "Cuando haya imágenes en este estado, aparecen aquí."));
+    });
+  }
+  function filaImagenCorta(i, tag, cls) {
+    var d = dias(i.fecha);
+    return h("button", { class: "fila", type: "button", onclick: function () { abrirImagen(i.id); } }, thumb(i, "mini"),
+      h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, i.titulo),
+        h("span", { class: "fila-sub" }, marcadorNeg(negPorId(i.negocioId)), i.fecha ? fCorta(i.fecha) + (ACTIVOS[i.estado] ? " · " + textoDias(d) : "") : "Sin fecha")),
+      tag ? h("span", { class: "pill " + (cls || "e-info") }, tag) : pillEstado(i.estado, i));
+  }
+  function filaHoy(x) {
+    if (x.img) return h("button", { class: "fila", type: "button", onclick: function () { abrirImagen(x.img.id); } }, thumb(x.img, "mini"),
+      h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, x.img.titulo), h("span", { class: "fila-sub" }, marcadorNeg(negPorId(x.img.negocioId)), (E[x.img.estado] || E.pendiente).l)),
+      h("span", { class: "pill " + x.c }, x.tag));
+    if (x.sol) return h("a", { class: "fila", href: "#negocio-" + x.sol.negocioId, style: "text-decoration:none" }, fechaNum(x.sol.fecha, true),
+      h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, x.sol.titulo), h("span", { class: "fila-sub" }, marcadorNeg(negPorId(x.sol.negocioId)), "Pedida por el cliente")),
+      h("span", { class: "pill " + x.c }, x.tag));
+    return h("div", { class: "fila" }, fechaNum(x.tarea.fecha), h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, x.tarea.titulo), h("span", { class: "fila-sub" }, marcadorNeg(negPorId(x.tarea.negocioId)))), h("span", { class: "pill " + x.c }, x.tag));
+  }
+  function buscadorInicio(todas) {
+    var q = (S.buscaInicio || "").trim().toLowerCase();
+    var inp = h("input", { id: "busca-inicio", type: "search", placeholder: "Buscar una imagen por nombre o negocio  ( / )", "aria-label": "Buscar imagen", value: S.buscaInicio || "", autocomplete: "off" });
+    inp.addEventListener("input", function () { S.buscaInicio = inp.value; refrescar(); });
+    var caja = h("section", { class: "seccion buscador", style: "gap:10px" }, inp);
+    if (q.length >= 2) {
+      var sin = function (t) { return (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); };
+      var qq = sin(q);
+      var res = todas.filter(function (i) { var n = negPorId(i.negocioId); return sin(i.titulo).indexOf(qq) >= 0 || (n && sin(n.nombre).indexOf(qq) >= 0); })
+        .sort(function (a, b) { return (b.fecha || "").localeCompare(a.fecha || ""); });
+      var f = h("div", { class: "filas" });
+      res.slice(0, 8).forEach(function (i) { add(f, filaImagenCorta(i)); });
+      add(caja, res.length ? f : h("p", { class: "nota" }, "No encontré imágenes con «" + S.buscaInicio.trim() + "»."));
+      if (res.length > 8) add(caja, h("p", { class: "nota" }, "Y " + (res.length - 8) + " más. Escribe algo más específico."));
+    }
+    return caja;
+  }
+  function actividadReciente(todas) {
+    var ids = {}; todas.forEach(function (i) { ids[i.id] = i; });
+    var ev = [];
+    S.comentarios.forEach(function (c) { if (esDeCliente(c) && ids[c.imagenId]) ev.push({ ts: c.ts || 0, img: ids[c.imagenId], c: c }); });
+    S.solicitudes.forEach(function (x) { if (negPorId(x.negocioId)) ev.push({ ts: x.ts || 0, sol: x }); });
+    ev.sort(function (a, b) { return b.ts - a.ts; });
+    var f = h("div", { class: "filas" });
+    ev.slice(0, 6).forEach(function (e) {
+      var que = e.sol ? "Pidió una imagen: " + e.sol.titulo :
+        e.c.tipo === "aprobado" ? "Aprobó «" + e.img.titulo + "»" : e.c.tipo === "cambios" ? "Pidió cambios en «" + e.img.titulo + "»" :
+        e.c.tipo === "aprobado_caption" ? "Aprobó la descripción de «" + e.img.titulo + "»" : e.c.tipo === "cambios_caption" ? "Pidió cambios a la descripción de «" + e.img.titulo + "»" :
+        "Comentó en «" + e.img.titulo + "»";
+      var n = negPorId(e.sol ? e.sol.negocioId : e.img.negocioId);
+      add(f, h(e.sol ? "a" : "button", { class: "fila", type: e.sol ? null : "button", href: e.sol ? "#negocio-" + e.sol.negocioId : null, style: e.sol ? "text-decoration:none" : null,
+        onclick: e.sol ? null : function () { abrirImagen(e.img.id); } },
+        h("span", { class: "dot", vars: { "--c": colorVar(n) } }),
+        h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, que), h("span", { class: "fila-sub" }, (n ? n.nombre + " · " : "") + fTs(e.ts)))));
+    });
+    return ev.length ? f : vacio("Sin actividad todavía", "Aquí verás lo que aprueban, comentan o piden tus clientes.");
+  }
+  function semanaInicio(todas) {
+    var cal = h("div", { class: "semana" });
+    var base = hoy();
+    for (var k = 0; k < 7; k++) {
+      var d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + k);
+      var iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      var del = todas.filter(function (i) { return i.fecha === iso && i.estado !== "cancelada"; });
+      var col = h("div", { class: "dia glass" + (k === 0 ? " hoy" : "") },
+        h("span", { class: "dia-cab" }, k === 0 ? "Hoy" : k === 1 ? "Mañana" : cap(d.toLocaleDateString("es-MX", { weekday: "short" })), h("b", null, String(d.getDate()))));
+      del.forEach(function (i) { add(col, h("button", { class: "dia-item " + (faltaDescripcion(i) ? "e-soon" : (E[i.estado] || E.pendiente).c), type: "button", title: i.titulo, onclick: function () { abrirImagen(i.id); } }, i.titulo)); });
+      if (!del.length) add(col, h("span", { class: "dia-vacio" }, "—"));
+      add(cal, col);
+    }
+    return h("section", { class: "seccion" }, h("h2", { class: "h2" }, "Esta semana"), cal);
+  }
+  function urgenciaNeg(n) {
+    var imgs = imgsDe(n.id), u = 0;
+    imgs.forEach(function (i) { var d = dias(i.fecha); if (ACTIVOS[i.estado] && i.estado !== "aceptada" && d !== null && d < 0) u += 3; if (decisionPendiente(i)) u += 2; if (i.estado === "aprobacion") u += 1; });
+    u += S.solicitudes.filter(function (s) { return s.estado === "nueva" && s.negocioId === n.id; }).length * 2;
+    return u;
+  }
+  function pedirImagenRapido(negs) {
+    if (negs.length === 1) { formSolicitud(negs[0]); return; }
+    abrirHoja(function () {
+      var f = h("div", { class: "filas" });
+      negs.forEach(function (n) { add(f, h("button", { class: "fila", type: "button", onclick: function () { formSolicitud(n); } }, h("span", { class: "dot", vars: { "--c": colorVar(n) } }), h("div", { class: "fila-mid" }, h("span", { class: "fila-titulo" }, n.nombre)))); });
+      return h("div", { class: "seccion" }, cabHoja("¿Para qué negocio?"), f);
+    });
+  }
+  function productividad(todas) {
+    var sem = [], base = hoy(), lunes = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7));
+    for (var k = 7; k >= 0; k--) sem.push({ ini: new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 7 * k), n: 0 });
+    todas.forEach(function (i) {
+      if (i.estado !== "publicada" || !i.publicadaTs) return;
+      for (var k = sem.length - 1; k >= 0; k--) if (i.publicadaTs >= sem[k].ini.getTime()) { if (k < sem.length) sem[k].n++; break; }
+    });
+    var max = Math.max.apply(null, sem.map(function (x) { return x.n; }).concat([1]));
+    var barras = h("div", { class: "barras", role: "img", "aria-label": "Publicaciones por semana, últimas 8 semanas" });
+    sem.forEach(function (x, k) {
+      add(barras, h("div", { class: "barra-col" + (k === sem.length - 1 ? " actual" : "") },
+        h("span", { class: "barra-n" }, String(x.n)),
+        h("span", { class: "barra", style: "height:" + Math.max(4, Math.round(x.n / max * 100)) + "%" }),
+        h("span", { class: "barra-l" }, x.ini.toLocaleDateString("es-MX", { day: "numeric", month: "short" }))));
+    });
+    var total = sem.reduce(function (a, x) { return a + x.n; }, 0);
+    return h("section", { class: "seccion" }, h("h2", { class: "h2" }, "Publicaciones por semana", h("span", { class: "n" }, String(total))),
+      h("p", { class: "nota" }, "Imágenes marcadas como publicadas en las últimas 8 semanas (la última es esta semana)."), h("div", { class: "w glass" }, barras));
   }
   /* ---------- Prospectos de la página principal (SQL 19) ---------- */
   var E_PROS = { nuevo: ["Nuevo", "e-late"], contactado: ["Contactado", "e-info"], cliente: ["Ya es cliente", "e-ok"], descartado: ["Descartado", "e-idle"] };
@@ -2522,15 +2709,8 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   }
 
   /* ---------- Mesa de Mando ---------- */
-  function vistaMesa() {
-    var negs = negociosOrden();
-    var fm = S.filtroMesa;
-    if (fm !== "todos" && !negPorId(fm)) fm = S.filtroMesa = "todos";
-    var pasa = function (x) { return fm === "todos" || x.negocioId === fm; };
-    var imgs = S.imagenes.filter(pasa);
-    var root = h("div", { class: "seccion", style: "gap:18px" });
-
-    /* Para hoy */
+  /* Lo que hay que atender hoy (lo usan la Mesa y el Inicio). */
+  function itemsParaHoy(pasa, imgs) {
     var items = [];
     imgs.forEach(function (i) {
       var d = dias(i.fecha), dec = decisionPendiente(i);
@@ -2555,6 +2735,17 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       items.push({ p: d < 0 ? 0 : d === 0 ? 1 : 2, tarea: t, tag: d < 0 ? textoDias(d) : d === 0 ? "Tarea de hoy" : "Tarea de mañana", c: d < 0 ? "e-late" : "e-soon" });
     });
     items.sort(function (a, b) { return a.p - b.p; });
+    return items;
+  }
+  function vistaMesa() {
+    var negs = negociosOrden();
+    var fm = S.filtroMesa;
+    if (fm !== "todos" && !negPorId(fm)) fm = S.filtroMesa = "todos";
+    var pasa = function (x) { return fm === "todos" || x.negocioId === fm; };
+    var imgs = S.imagenes.filter(pasa);
+    var root = h("div", { class: "seccion", style: "gap:18px" });
+
+    var items = itemsParaHoy(pasa, imgs);
 
     var c = function (e) { return imgs.filter(function (i) { return i.estado === e; }).length; };
     var hora = new Date().getHours();
@@ -2770,7 +2961,8 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       // Prospectos de la página principal (19-prospectos-web.sql): solo admin y solo si la tabla existe.
       cargarProspectos();
       // Sin tiempo real: se vuelve a leer cada 20 s mientras la página está a la vista.
-      pollT = setInterval(function () { if (document.visibilityState === "visible" && S.db) { S.db.recargarTodo(); cargarProspectos(); } }, 20000);
+      pollT = setInterval(function () { if (document.visibilityState === "visible" && S.db) { S.db.recargarTodo(); cargarProspectos(); S.actualizado = Date.now(); } }, 20000);
+      S.actualizado = Date.now();
       listoT = setTimeout(function () { S.listoTodo = true; refrescar(); }, 3500);
       S.listo = true; render();
     });
