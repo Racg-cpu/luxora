@@ -1445,7 +1445,8 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       add(hero, [h("p", { class: "kicker" }, cap(new Date().toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" }))),
         h("h1", { class: "h1" }, "Todos tus ", h("span", { class: "iri" }, "negocios")),
         h("p", { class: "lead" }, "Entra a un negocio para subir borradores, cambiar estados, cargar reportes o ver lo que pidió el cliente."),
-        h("div", { class: "acciones" }, h("button", { class: "btn-glass", type: "button", onclick: importarLote }, "Importar lote de imágenes"))]);
+        h("div", { class: "acciones" }, h("button", { class: "btn-glass", type: "button", onclick: importarLote }, "Importar lote de imágenes"),
+          S.isOwner ? h("button", { class: "btn-glass", type: "button", onclick: probarAvisos }, "Probar avisos a la isla") : null)]);
     } else {
       var a = S.verComo || accesoActual() || {};
       add(hero, [h("p", { class: "kicker" }, "Portal de clientes"),
@@ -2489,6 +2490,26 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   /* ---------- importar lote ----------
      Nombres de archivo: <idDeImagen>__borrador-1.png, <idDeImagen>__borrador-2.png, … o <idDeImagen>__final.png
      Los borradores importados REEMPLAZAN a los anteriores de esa imagen. */
+  /* Probar avisos a la isla dinámica: llama a public.probar_aviso (SQL 25) que manda un aviso de prueba por el Worker. */
+  function probarAvisos() {
+    var TIPOS = [["cambio", "Cambio o comentario del cliente"], ["aprobada", "El cliente aprobó"], ["solicitud", "El cliente pidió una imagen"], ["borradores", "Borradores esperan tu sí"], ["error", "Un trabajo falló"]];
+    abrirHoja(function () {
+      var res = h("p", { class: "nota", role: "status" }, "Cada botón manda un aviso de prueba («Prueba Luxora») a tu isla.");
+      var lista = h("div", { class: "acciones", style: "flex-direction:column;align-items:stretch" });
+      TIPOS.forEach(function (t) {
+        var b = h("button", { class: "btn-glass", type: "button", onclick: function () {
+          b.disabled = true; res.textContent = "Enviando «" + t[0] + "»…";
+          sb.rpc("probar_aviso", { p_tipo: t[0] }).then(function (r) {
+            b.disabled = false;
+            if (r.error) res.textContent = /probar_aviso/.test(r.error.message || "") ? "Falta correr el SQL 25 en Supabase." : "No se pudo enviar: " + (r.error.message || "error");
+            else res.textContent = /^ok/.test(r.data || "") ? "Enviado «" + t[0] + "». Debe aparecer en tu isla en unos segundos." : String(r.data || "Sin respuesta");
+          }).catch(function (e) { b.disabled = false; res.textContent = "No se pudo enviar: " + ((e && e.message) || "error"); });
+        } }, t[1]);
+        add(lista, b);
+      });
+      return h("div", { class: "seccion" }, cabHoja("Probar avisos a la isla"), lista, res);
+    });
+  }
   function importarLote() {
     if (!S.assets) { aviso("Para importar entra con tu cuenta de administrador."); return; }
     var inp = document.createElement("input");
