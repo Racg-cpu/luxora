@@ -417,6 +417,10 @@ ol.pedidos { margin: 0; padding-left: 20px; display: flex; flex-direction: colum
 ol.pedidos li { display: flex; flex-direction: column; gap: 2px; }
 .chips-rapidas { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips-rapidas .chip { font-size: 13px; }
+.ejemplos { display: flex; flex-direction: column; gap: 8px; }
+.ejemplos-fila { display: flex; flex-wrap: wrap; gap: 10px; }
+.ejemplo { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ejemplo img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 1px solid rgba(226,194,122,.45); }
 .visor { position: fixed; inset: 0; z-index: 200; background: rgba(0, 8, 20, 0.94); display: flex; flex-direction: column; }
 .visor-marco { flex: 1; min-height: 0; display: grid; place-items: center; overflow: auto; padding: 16px; }
 .visor-marco img, .visor-marco video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; cursor: zoom-in; }
@@ -1035,6 +1039,70 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     var d = { estado: estado, estadoTs: Date.now() };
     if (estado === "publicada") d.publicadaTs = Date.now();
     return upd("imagenes", img.id, d);
+  }
+  /* Imágenes de ejemplo del cliente (referencias): se suben a archivos/<negocio>/referencias/ (SQL 23) y viajan en comentarios.adjunto (+ adjunto.mas) o solicitudes.detalles.referencias. */
+  function reducirImagen(file) {
+    return new Promise(function (res) {
+      if (!/^image\/(png|jpe?g|webp)$/i.test(file.type || "")) return res(file);
+      var img = new Image(), u = URL.createObjectURL(file);
+      img.onload = function () {
+        var r = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        c.toBlob(function (b) { res(b || file); }, "image/jpeg", 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(u); res(file); };
+      img.src = u;
+    });
+  }
+  function subirReferencia(negId, file) {
+    if (!sb || !S.authUid) return Promise.reject({ message: "Inicia sesión para adjuntar." });
+    if (!/^image\//.test(file.type || "") && file.type !== "application/pdf") return Promise.reject({ message: "Solo imágenes o PDF." });
+    return reducirImagen(file).then(function (b) {
+      var tipo = b.type || file.type;
+      if (b.size > 8 * 1024 * 1024) throw { message: "El archivo pesa más de 8 MB." };
+      var ruta = negId + "/referencias/" + Date.now().toString(36) + "-" + idNuevo().slice(0, 8) + "." + (EXT_INV[tipo] || "jpg");
+      return sb.storage.from("archivos").upload(ruta, b, { contentType: tipo, upsert: false }).then(function (r) {
+        if (r.error) throw { message: "No se pudo subir la imagen. Pide a Luxora que revise tu acceso." };
+        return { id: ruta, tipo: tipo, nombre: (file.name || "ejemplo").slice(0, 80), prev: /^image\//.test(tipo) ? URL.createObjectURL(b) : "" };
+      });
+    });
+  }
+  function ejemplosDe(clave) { S.ejemplos = S.ejemplos || {}; return S.ejemplos[clave] || (S.ejemplos[clave] = []); }
+  function sinPrev(a) { return { id: a.id, tipo: a.tipo, nombre: a.nombre }; }
+  function adjuntoDeEjemplos(lista) {
+    if (!lista.length) return null;
+    var a = adjuntoDe(lista[0], "Ejemplo del cliente");
+    if (lista.length > 1) a.mas = lista.slice(1).map(function (b) { return adjuntoDe(b, "Ejemplo del cliente"); });
+    return a;
+  }
+  function selectorEjemplos(clave, negId) {
+    var caja = h("div", { class: "ejemplos" });
+    var inp = h("input", { type: "file", accept: "image/*,application/pdf", multiple: true, style: "display:none" });
+    function pintar(msg) {
+      caja.textContent = "";
+      var l = ejemplosDe(clave);
+      if (l.length < 3) add(caja, h("div", { class: "acciones" }, h("button", { class: "btn-glass", type: "button", onclick: function () { inp.click(); } }, l.length ? "Agregar otra imagen de ejemplo" : "Adjuntar imagen de ejemplo (opcional)")));
+      if (msg) add(caja, h("p", { class: "nota" }, msg));
+      if (l.length) {
+        var g = h("div", { class: "ejemplos-fila" });
+        l.forEach(function (a, k) {
+          add(g, h("div", { class: "ejemplo" }, a.prev ? h("img", { src: a.prev, alt: a.nombre }) : h("span", { class: "thumb-ini" }, etiquetaTipo(a.tipo)),
+            h("button", { class: "txt", type: "button", onclick: function () { l.splice(k, 1); pintar(); } }, "Quitar")));
+        });
+        add(caja, g);
+      }
+      add(caja, inp);
+    }
+    inp.addEventListener("change", function () {
+      var fs = Array.prototype.slice.call(inp.files || [], 0, 3 - ejemplosDe(clave).length); inp.value = "";
+      if (!fs.length) return;
+      pintar("Subiendo…");
+      fs.reduce(function (p, f) { return p.then(function () { return subirReferencia(negId, f).then(function (r) { ejemplosDe(clave).push(r); }); }); }, Promise.resolve())
+        .then(function () { pintar(); }).catch(function (e) { pintar((e && e.message) || "No se pudo subir. Intenta con otra imagen."); });
+    });
+    pintar();
+    return caja;
   }
   function comentar(imagenId, tipo, texto, extra) {
     var d = Object.assign({ imagenId: imagenId, autor: adminActivo() ? "raul" : "cliente", tipo: tipo, texto: texto || "", ts: Date.now() }, extra || {});
@@ -2445,6 +2513,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     var txtOp = typeof opcion === "number" && bs.length > 1 ? " (opción " + (opcion + 1) + ")" : "";
     var box = h("div", { class: "w glass", style: "padding:18px;border-radius:24px" }, h("span", { class: "w-titulo" }, "¿Te gusta?"));
     var cambios = h("textarea", { id: "cambios-" + i.id, maxlength: "600", placeholder: "Describe qué quieres cambiar: texto, colores, precio, foto…" });
+    var ejem = S.v18 ? selectorEjemplos("cambios-" + i.id, i.negocioId) : null;
     if (S.escribe === false) {
       add(box, [h("p", { class: "nota" }, "Responde por WhatsApp; el mensaje ya va escrito."),
         h("div", { class: "acciones" },
@@ -2461,13 +2530,15 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       var t = cambios.value.trim();
       if (!t) { cambios.focus(); aviso("Escribe qué cambios quieres."); return; }
       pedir.disabled = true;
-      comentar(i.id, "cambios", t, typeof opcion === "number" ? { opcion: opcion } : null).then(function () { cambios.value = ""; aviso("Enviamos tus cambios. Te avisamos cuando esté la nueva versión."); }).catch(function () { pedir.disabled = false; });
+      var ex = typeof opcion === "number" ? { opcion: opcion } : {}, adjE = S.v18 ? adjuntoDeEjemplos(ejemplosDe("cambios-" + i.id)) : null;
+      if (adjE) ex.adjunto = adjE;
+      comentar(i.id, "cambios", t, ex.opcion !== undefined || ex.adjunto ? ex : null).then(function () { cambios.value = ""; ejemplosDe("cambios-" + i.id).length = 0; aviso("Enviamos tus cambios. Te avisamos cuando esté la nueva versión."); }).catch(function () { pedir.disabled = false; });
     } }, "Pedir cambios");
     var rapidas = h("div", { class: "chips-rapidas", role: "group", "aria-label": "Cambios frecuentes" });
     ["Cambiar el color", "Texto más grande", "Menos texto", "Otra foto", "Corregir precio o datos", "Más llamativa"].forEach(function (t) {
       add(rapidas, h("button", { class: "chip", type: "button", onclick: function () { cambios.value = (cambios.value.trim() ? cambios.value.trim() + ". " : "") + t; cambios.focus(); } }, "+ " + t));
     });
-    add(box, [falta ? h("p", { class: "nota" }, "Primero toca la opción que prefieres.") : null, h("div", { class: "acciones" }, ok), campo("O pide cambios", cambios), rapidas, h("div", { class: "acciones" }, pedir)]);
+    add(box, [falta ? h("p", { class: "nota" }, "Primero toca la opción que prefieres.") : null, h("div", { class: "acciones" }, ok), campo("O pide cambios", cambios), rapidas, ejem, h("div", { class: "acciones" }, pedir)]);
     return box;
   }
   /* Adjuntar un borrador (actual o de versiones anteriores) a un comentario. SQL 18. */
@@ -2492,7 +2563,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         var cli = esDeCliente(c), mio = admin ? !cli : cli;
         var cuerpo = c.tipo === "aprobado" ? "Aprobó la imagen" + (typeof c.opcion === "number" ? " (opción " + (c.opcion + 1) + ")" : "") + "." : c.tipo === "cambios" ? "Pidió cambios" + (typeof c.opcion === "number" ? " en la opción " + (c.opcion + 1) : "") + ": " + c.texto : c.tipo === "cambios_caption" ? "Pidió cambios en la descripción: " + c.texto : c.tipo === "aprobado_caption" ? "Aprobó la descripción." : c.texto;
         add(hilo, h("div", { class: "msg" + (mio ? " mio" : "") }, h("div", { class: "msg-cab" }, h("span", null, mio ? "Tú" : (cli ? "Cliente" : "Luxora")), h("span", null, fTs(c.ts))),
-          c.adjunto && c.adjunto.id ? h("a", { class: "msg-adj", href: blobUrl(c.adjunto.id), target: "_blank", rel: "noopener" }, archivoThumb(c.adjunto, negPorId(i.negocioId), "mini"), h("span", null, "Adjuntó: " + (c.adjunto.etiqueta || c.adjunto.nombre || "borrador"))) : null,
+          c.adjunto && c.adjunto.id ? [c.adjunto].concat(c.adjunto.mas || []).map(function (ad) { return h("a", { class: "msg-adj", href: blobUrl(ad.id), target: "_blank", rel: "noopener" }, archivoThumb(ad, negPorId(i.negocioId), "mini"), h("span", null, "Adjuntó: " + (ad.etiqueta || ad.nombre || "borrador"))); }) : null,
           cuerpo ? h("div", { class: "msg-txt" }, cuerpo) : null));
       });
       add(box, hilo);
@@ -2633,7 +2704,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   /* ---------- detalles opcionales de una imagen ---------- */
   var TIPOS_IMG = ["Promoción o descuento", "Informativa", "Fecha especial", "Producto o servicio nuevo", "Otra"];
   var DONDE = ["Facebook", "Instagram", "Estados de WhatsApp", "Pantalla del local", "Impresa"];
-  function camposDetalles(det, fBorr, abierto) {
+  function camposDetalles(det, fBorr, abierto, negId) {
     det = obj(det);
     var donde = Array.isArray(det.donde) ? det.donde : [];
     var ti = h("select", { id: "fd-tipo" }, h("option", { value: "" }, "Elige una"), TIPOS_IMG.map(function (x) { return h("option", { value: x }, x); }));
@@ -2666,7 +2737,8 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         campo("¿Para cuándo quieres el primer borrador?", fb, true),
         h("div", { class: "campo full" }, h("span", null, "¿Dónde se publicará?"), checks),
         campo("Texto que debe llevar sí o sí", to, true),
-        campo("Referencia (enlace)", rf, true)));
+        campo("Referencia (enlace)", rf, true),
+        h("div", { class: "campo full" }, h("span", null, "O sube imágenes de ejemplo"), negId && S.v18 && S.authUid ? selectorEjemplos("sol-" + negId, negId) : h("p", { class: "nota" }, "Pega el enlace o envíalas por WhatsApp."))));
     function leer() {
       var d = {};
       function p(k, v) { v = String(v || "").trim(); if (v) d[k] = v; }
@@ -2674,6 +2746,8 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       p("precioNormal", pn.value); p("precioPromo", pp.value); p("descuento", de.value);
       p("vigenciaDesde", vd.value); p("vigenciaHasta", vh.value);
       p("textoObligatorio", to.value); p("referencia", rf.value);
+      var refs = negId ? ejemplosDe("sol-" + negId).map(sinPrev) : (Array.isArray(det.referencias) ? det.referencias : []);
+      if (refs.length) d.referencias = refs;
       if (op.value) d.opciones = +op.value;
       var ds = Array.prototype.filter.call(checks.querySelectorAll("input"), function (c) { return c.checked; }).map(function (c) { return c.value; });
       if (ds.length) d.donde = ds;
@@ -2697,13 +2771,15 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   function textoDetalles(det, fBorr) { return listaDetalles(det, fBorr).map(function (x) { return x[0] + ": " + x[1]; }).join(". "); }
   function bloqueDetalles(det, fBorr, titulo) {
     var l = listaDetalles(det, fBorr);
-    if (!l.length) return null;
+    if (!l.length && !(det && Array.isArray(det.referencias) && det.referencias.length)) return null;
     var dl = h("dl", { class: "datos" });
     l.forEach(function (x) {
       var v = x[0] === "Referencia" && /^https?:\/\//i.test(x[1]) ? h("a", { href: x[1], target: "_blank", rel: "noopener", style: "color:var(--info)" }, "Abrir enlace") : x[1];
       add(dl, [h("dt", null, x[0]), h("dd", null, v)]);
     });
-    return h("div", { class: "seccion", style: "gap:8px" }, h("span", { class: "kicker" }, titulo || "Lo que se pidió"), dl);
+    var refs = Array.isArray(det && det.referencias) ? det.referencias.filter(function (r) { return r && r.id; }) : [];
+    return h("div", { class: "seccion", style: "gap:8px" }, h("span", { class: "kicker" }, titulo || "Lo que se pidió"), dl,
+      refs.length ? h("div", { class: "ejemplos-fila" }, refs.map(function (r) { return h("a", { class: "ejemplo", href: blobUrl(r.id), target: "_blank", rel: "noopener", title: r.nombre || "Ejemplo del cliente" }, /^image\//.test(r.tipo || "") ? h("img", { src: blobUrl(r.id), alt: r.nombre || "Ejemplo del cliente" }) : h("span", { class: "thumb-ini" }, etiquetaTipo(r.tipo))); })) : null);
   }
 
   function aceptarSolicitud(s) {
@@ -2758,7 +2834,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       var d = h("textarea", { id: "fs-detalle", maxlength: "600", placeholder: "Qué producto o servicio, precio o promoción confirmada, texto que debe llevar." });
       var fe = h("input", { id: "fs-fecha", type: "date" });
       var fo = h("select", { id: "fs-formato" }, FORMATOS.map(function (f) { return h("option", { value: f }, f); }));
-      var cd = camposDetalles({}, "");
+      var cd = camposDetalles({}, "", false, n.id);
       if (S.escribe === false) {
         var go = h("a", { class: "btn", target: "_blank", rel: "noopener" }, "Enviar por WhatsApp");
         var armar = function () {
@@ -2780,7 +2856,7 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
         if (S.v5) { datos.detalles = x.detalles; datos.fechaBorrador = x.fechaBorrador; }
         else { var extra = textoDetalles(x.detalles, x.fechaBorrador); if (extra) datos.detalle = (datos.detalle ? datos.detalle + "\n\n" : "") + extra; }
         col("solicitudes").add(datos)
-          .then(function () { cerrarHoja(); aviso("Solicitud enviada. Te avisamos cuando esté el borrador."); })
+          .then(function () { ejemplosDe("sol-" + n.id).length = 0; cerrarHoja(); aviso("Solicitud enviada. Te avisamos cuando esté el borrador."); })
           .catch(function (e) {
             btn.disabled = false;
             if (e && e.code === "invalid_argument") { S.escribe = false; pintarHoja(); aviso("Tu acceso solo permite ver. Envía la solicitud por WhatsApp."); }
