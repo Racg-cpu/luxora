@@ -421,6 +421,15 @@ ol.pedidos li { display: flex; flex-direction: column; gap: 2px; }
 .ejemplos-fila { display: flex; flex-wrap: wrap; gap: 10px; }
 .ejemplo { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .ejemplo img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 1px solid rgba(226,194,122,.45); }
+.marcador { position: fixed; inset: 0; z-index: 300; background: rgba(0,10,25,.94); display: flex; flex-direction: column; gap: 10px; padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.marcador-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #fff; }
+.marcador-cab strong { font-family: var(--f-display, serif); font-size: 1.25rem; }
+.marcador-zona { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.marcador-lienzo { max-width: 100%; max-height: 100%; width: auto; height: auto; touch-action: none; cursor: crosshair; border-radius: 12px; background: #fff; }
+.marcador-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+.marcador-color { width: 38px; height: 38px; border-radius: 50%; border: 3px solid rgba(255,255,255,.5); padding: 0; cursor: pointer; }
+.marcador-color[aria-pressed="true"] { border-color: #e2c27a; box-shadow: 0 0 0 3px rgba(226,194,122,.45); }
+.marcador-ayuda { color: rgba(255,255,255,.75); text-align: center; font-size: 13px; margin: 0; }
 .visor { position: fixed; inset: 0; z-index: 200; background: rgba(0, 8, 20, 0.94); display: flex; flex-direction: column; }
 .visor-marco { flex: 1; min-height: 0; display: grid; place-items: center; overflow: auto; padding: 16px; }
 .visor-marco img, .visor-marco video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; cursor: zoom-in; }
@@ -1072,8 +1081,9 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
   function sinPrev(a) { return { id: a.id, tipo: a.tipo, nombre: a.nombre }; }
   function adjuntoDeEjemplos(lista) {
     if (!lista.length) return null;
-    var a = adjuntoDe(lista[0], "Ejemplo del cliente");
-    if (lista.length > 1) a.mas = lista.slice(1).map(function (b) { return adjuntoDe(b, "Ejemplo del cliente"); });
+    function et(x) { return x.marcado ? "Marcado sobre el borrador" : "Ejemplo del cliente"; }
+    var a = adjuntoDe(lista[0], et(lista[0]));
+    if (lista.length > 1) a.mas = lista.slice(1).map(function (b) { return adjuntoDe(b, et(b)); });
     return a;
   }
   function selectorEjemplos(clave, negId) {
@@ -1101,8 +1111,81 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
       fs.reduce(function (p, f) { return p.then(function () { return subirReferencia(negId, f).then(function (r) { ejemplosDe(clave).push(r); }); }); }, Promise.resolve())
         .then(function () { pintar(); }).catch(function (e) { pintar((e && e.message) || "No se pudo subir. Intenta con otra imagen."); });
     });
+    S.pintarEj = S.pintarEj || {}; S.pintarEj[clave] = pintar;
     pintar();
     return caja;
+  }
+  /* Marcador: el cliente dibuja sobre el borrador y la imagen marcada se adjunta a su petición de cambios. */
+  function abrirMarcador(i, idx) {
+    var b = (i.borradores || [])[idx];
+    if (!b || !/^image\//.test(b.tipo || "") || !sb) { aviso("Esta opción no se puede marcar."); return; }
+    var clave = "cambios-" + i.id;
+    if (ejemplosDe(clave).length >= 3) { aviso("Ya tienes 3 imágenes adjuntas. Quita una para agregar otra."); return; }
+    var velo = h("div", { class: "marcador", role: "dialog", "aria-modal": "true", "aria-label": "Marcar sobre la imagen" });
+    var cv = h("canvas", { class: "marcador-lienzo" });
+    var ctx = cv.getContext("2d"), base = null, urlBase = "", trazos = [], actual = null, color = "#ff2d2d", factor = 1;
+    var listo = h("button", { class: "btn", type: "button", disabled: true }, "Listo, adjuntar");
+    function cerrar() { document.removeEventListener("keydown", tecla); if (urlBase) URL.revokeObjectURL(urlBase); velo.remove(); }
+    function tecla(e) { if (e.key === "Escape") cerrar(); }
+    function dibujar() {
+      if (!base) return;
+      ctx.drawImage(base, 0, 0, cv.width, cv.height);
+      var todos = actual ? trazos.concat([actual]) : trazos;
+      todos.forEach(function (t) {
+        ctx.strokeStyle = t.c; ctx.lineWidth = t.w; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
+        t.p.forEach(function (q, k) { if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+        if (t.p.length === 1) ctx.lineTo(t.p[0][0] + 0.1, t.p[0][1]);
+        ctx.stroke();
+      });
+      listo.disabled = !trazos.length;
+    }
+    function pt(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+    cv.addEventListener("pointerdown", function (e) { if (!base) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} actual = { c: color, w: Math.max(4, cv.width / 130) * factor, p: [pt(e)] }; dibujar(); });
+    cv.addEventListener("pointermove", function (e) { if (!actual) return; e.preventDefault(); actual.p.push(pt(e)); dibujar(); });
+    function soltar() { if (!actual) return; trazos.push(actual); actual = null; dibujar(); }
+    cv.addEventListener("pointerup", soltar); cv.addEventListener("pointercancel", soltar);
+    var colores = h("div", { class: "marcador-barra", role: "group", "aria-label": "Color del marcador" });
+    [["#ff2d2d", "Rojo"], ["#ffd400", "Amarillo"], ["#ffffff", "Blanco"], ["#1b3a9e", "Azul"]].forEach(function (c) {
+      var bt = h("button", { class: "marcador-color", type: "button", style: "background:" + c[0], title: c[1], "aria-label": c[1], "aria-pressed": c[0] === color ? "true" : "false", onclick: function () {
+        color = c[0]; Array.prototype.forEach.call(colores.querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", x === bt ? "true" : "false"); });
+      } });
+      add(colores, bt);
+    });
+    var grueso = h("button", { class: "btn-glass", type: "button", onclick: function () { factor = factor === 1 ? 2 : (factor === 2 ? 0.6 : 1); grueso.textContent = factor === 1 ? "Trazo medio" : (factor === 2 ? "Trazo grueso" : "Trazo fino"); } }, "Trazo medio");
+    var deshacer = h("button", { class: "btn-glass", type: "button", onclick: function () { trazos.pop(); dibujar(); } }, "Deshacer");
+    var borrar = h("button", { class: "btn-glass", type: "button", onclick: function () { trazos = []; dibujar(); } }, "Borrar todo");
+    listo.addEventListener("click", function () {
+      if (!trazos.length) return;
+      listo.disabled = true; listo.textContent = "Subiendo…";
+      cv.toBlob(function (blob) {
+        if (!blob) { listo.disabled = false; listo.textContent = "Listo, adjuntar"; aviso("No se pudo preparar la imagen."); return; }
+        var f = new File([blob], "marcado-" + slug(i.titulo) + "-opcion-" + (idx + 1) + ".jpg", { type: "image/jpeg" });
+        subirReferencia(i.negocioId, f).then(function (r) {
+          r.marcado = true; ejemplosDe(clave).push(r);
+          if (S.pintarEj && S.pintarEj[clave]) S.pintarEj[clave]();
+          cerrar(); aviso("Marcas adjuntadas. Escribe qué quieres cambiar y toca «Pedir cambios».");
+        }).catch(function (e) { listo.disabled = false; listo.textContent = "Listo, adjuntar"; aviso((e && e.message) || "No se pudo subir la imagen."); });
+      }, "image/jpeg", 0.9);
+    });
+    add(velo, [
+      h("div", { class: "marcador-cab" }, h("strong", null, "Marca lo que quieres cambiar"), h("button", { class: "btn-glass", type: "button", onclick: cerrar }, "Cancelar")),
+      h("div", { class: "marcador-zona" }, cv),
+      h("p", { class: "marcador-ayuda" }, "Dibuja con el dedo o el mouse sobre la imagen."),
+      h("div", { class: "marcador-barra" }, [colores, grueso, deshacer, borrar, listo])]);
+    document.body.appendChild(velo);
+    document.addEventListener("keydown", tecla);
+    sb.storage.from("archivos").download(b.id).then(function (r) {
+      if (r.error || !r.data) throw r.error || new Error("sin archivo");
+      urlBase = URL.createObjectURL(r.data);
+      var img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+        base = img; dibujar();
+      };
+      img.onerror = function () { cerrar(); aviso("No se pudo abrir la imagen."); };
+      img.src = urlBase;
+    }).catch(function () { cerrar(); aviso("No se pudo abrir la imagen para marcarla."); });
   }
   function comentar(imagenId, tipo, texto, extra) {
     var d = Object.assign({ imagenId: imagenId, autor: adminActivo() ? "raul" : "cliente", tipo: tipo, texto: texto || "", ts: Date.now() }, extra || {});
@@ -2538,7 +2621,9 @@ button.fila:hover, a.fila:hover { transform: translateX(3px); border-color: rgba
     ["Cambiar el color", "Texto más grande", "Menos texto", "Otra foto", "Corregir precio o datos", "Más llamativa"].forEach(function (t) {
       add(rapidas, h("button", { class: "chip", type: "button", onclick: function () { cambios.value = (cambios.value.trim() ? cambios.value.trim() + ". " : "") + t; cambios.focus(); } }, "+ " + t));
     });
-    add(box, [falta ? h("p", { class: "nota" }, "Primero toca la opción que prefieres.") : null, h("div", { class: "acciones" }, ok), campo("O pide cambios", cambios), rapidas, ejem, h("div", { class: "acciones" }, pedir)]);
+    add(box, [falta ? h("p", { class: "nota" }, "Primero toca la opción que prefieres.") : null, h("div", { class: "acciones" }, ok), campo("O pide cambios", cambios), rapidas, ejem,
+      S.v18 && typeof opcion === "number" || (S.v18 && bs.length === 1) ? h("div", { class: "acciones" }, h("button", { class: "btn-glass", type: "button", onclick: function () { abrirMarcador(i, typeof opcion === "number" ? opcion : 0); } }, "Marcar sobre la imagen")) : null,
+      h("div", { class: "acciones" }, pedir)]);
     return box;
   }
   /* Adjuntar un borrador (actual o de versiones anteriores) a un comentario. SQL 18. */
